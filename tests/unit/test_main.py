@@ -13,6 +13,7 @@ from assignments.adapters.outbound.http_clients import (
 from assignments.config import Settings
 from assignments.main import (
     _build_driver_directory,
+    _build_outbox_publisher,
     _build_token_provider,
     _build_vehicle_directory,
     create_app,
@@ -125,3 +126,22 @@ def test_directory_builders_attach_a_token_provider_when_cognito_is_configured()
     assert isinstance(driver_directory, HttpDriverDirectory)
     assert vehicle_directory._token_provider is not None
     assert driver_directory._token_provider is not None
+
+
+def test_build_outbox_publisher_returns_none_without_topic_arn() -> None:
+    settings = Settings(database_url="postgresql://unused")
+
+    assert _build_outbox_publisher(settings, MagicMock()) is None
+
+
+def test_build_outbox_publisher_builds_one_when_topic_arn_is_set() -> None:
+    settings = Settings(
+        database_url="postgresql://unused",
+        sns_topic_arn="arn:aws:sns:us-east-2:292759602254:fleetops_assignment_events",
+    )
+
+    with patch("assignments.adapters.outbound.messaging.sns_outbox_publisher.boto3"):
+        publisher = _build_outbox_publisher(settings, MagicMock())
+
+    assert publisher is not None
+    assert publisher.__class__.__name__ == "SnsOutboxPublisher"

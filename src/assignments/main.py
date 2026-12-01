@@ -18,6 +18,7 @@ from flask import Flask
 from flask_smorest import Api
 from flask_talisman import Talisman
 from prometheus_flask_exporter import PrometheusMetrics
+from sqlalchemy.orm import Session, sessionmaker
 
 from assignments.adapters.inbound.http.assignments import blp as assignments_blp
 from assignments.adapters.inbound.http.errors import register_error_handlers
@@ -34,9 +35,10 @@ from assignments.adapters.outbound.http_clients import (
     TokenProvider,
     UnconfiguredDirectory,
 )
-from assignments.adapters.outbound.messaging import LoggingAssignmentEventPublisher
+from assignments.adapters.outbound.messaging import AssignmentEventFactory, SnsOutboxPublisher
 from assignments.adapters.outbound.persistence import (
     SqlAlchemyAssignmentRepository,
+    SqlAlchemyOutboxRepository,
     build_engine,
     build_session_factory,
 )
@@ -84,16 +86,22 @@ def create_app(
             readiness_checks.append(cache_check)
     app.config["READINESS_CHECKS"] = readiness_checks
 
-    repository = SqlAlchemyAssignmentRepository(build_session_factory(engine))
+    session_factory = build_session_factory(engine)
+    repository = SqlAlchemyAssignmentRepository(session_factory)
     vehicle_directory = _build_vehicle_directory(settings)
     driver_directory = _build_driver_directory(settings)
-    event_publisher = LoggingAssignmentEventPublisher()
+    event_publisher = AssignmentEventFactory()
 
     app.config["CREATE_ASSIGNMENT_USE_CASE"] = CreateAssignmentUseCase(
         repository, vehicle_directory, driver_directory, event_publisher
     )
     app.config["GET_ASSIGNMENT_USE_CASE"] = GetAssignmentUseCase(repository)
     app.config["LIST_ASSIGNMENTS_USE_CASE"] = ListAssignmentsUseCase(repository)
+
+    outbox_publisher = _build_outbox_publisher(settings, session_factory)
+    if outbox_publisher is not None:
+        outbox_publisher.start()
+    app.config["OUTBOX_PUBLISHER"] = outbox_publisher
 
     register_correlation_id(app)
 
@@ -134,6 +142,25 @@ def _build_token_provider(settings: Settings) -> TokenProvider | None:
         username=settings.cognito_username,
         password=settings.cognito_password,
         timeout_seconds=settings.http_timeout_ms / 1000,
+    )
+
+
+def _build_outbox_publisher(
+    settings: Settings, session_factory: sessionmaker[Session]
+) -> SnsOutboxPublisher | None:
+    """Construye el publicador de fondo a SNS si hay topic configurado.
+
+    Sin `SNS_TOPIC_ARN`, los eventos quedan guardados en `outbox_events` sin
+    publicarse: util para correr local sin credenciales de AWS.
+    """
+    if not settings.sns_topic_arn:
+        return None
+    outbox_repository = SqlAlchemyOutboxRepository(session_factory)
+    return SnsOutboxPublisher(
+        outbox_repository,
+        topic_arn=settings.sns_topic_arn,
+        region_name=settings.aws_region,
+        poll_interval_seconds=settings.outbox_poll_interval_seconds,
     )
 
 

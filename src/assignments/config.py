@@ -58,6 +58,18 @@ class Settings(BaseSettings):
     cognito_username: str | None = Field(default=None, validation_alias="COGNITO_USERNAME")
     cognito_password: str | None = Field(default=None, validation_alias="COGNITO_PASSWORD")
 
+    # Topic SNS donde este servicio publica assignment_created_event e
+    # interrupted_assignment_event (fleetops_assignment_events). Sin
+    # SNS_TOPIC_ARN, los eventos se guardan en outbox_events pero no se
+    # publican: util para correr local sin credenciales de AWS. En el EC2 la
+    # autenticacion contra SNS es por el IAM Role de la instancia, no por
+    # llaves en este archivo.
+    aws_region: str = Field(default="us-east-2", validation_alias="AWS_REGION")
+    sns_topic_arn: str | None = Field(default=None, validation_alias="SNS_TOPIC_ARN")
+    outbox_poll_interval_seconds: float = Field(
+        default=5.0, validation_alias="OUTBOX_POLL_INTERVAL_SECONDS"
+    )
+
     # Swagger UI queda deshabilitado por defecto (OWASP A05): no es necesario
     # exponerlo en produccion y reduce la superficie de ataque. Se habilita
     # explicitamente en desarrollo con ENABLE_SWAGGER=true.

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from assignments.adapters.outbound.persistence.models import AssignmentModel
+from assignments.adapters.outbound.persistence.models import AssignmentModel, OutboxEventModel
 from assignments.application.ports.assignment_repository import AssignmentFilters
+from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.domain.assignment import Assignment, AssignmentStatus
 
 _ACTIVE_STATUS_VALUES = [AssignmentStatus.PENDIENTE.value, AssignmentStatus.EN_CURSO.value]
@@ -22,9 +23,10 @@ class SqlAlchemyAssignmentRepository:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def add(self, assignment: Assignment) -> None:
+    def add(self, assignment: Assignment, outbox_event: OutboxEvent) -> None:
         with self._session_factory() as session:
             session.add(_to_model(assignment))
+            session.add(_to_outbox_model(outbox_event))
             session.commit()
 
     def get_by_id(self, assignment_id: uuid.UUID) -> Assignment | None:
@@ -119,6 +121,16 @@ def _to_model(assignment: Assignment) -> AssignmentModel:
         origin=assignment.origin,
         destination=assignment.destination,
         created_at=assignment.created_at,
+    )
+
+
+def _to_outbox_model(event: OutboxEvent) -> OutboxEventModel:
+    return OutboxEventModel(
+        id=event.id,
+        event_type=event.event_type,
+        payload=event.payload,
+        published=False,
+        created_at=datetime.now(UTC),
     )
 
 

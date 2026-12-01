@@ -80,6 +80,6 @@ class CreateAssignmentUseCase:
             start_date=command.start_date,
             end_date=command.end_date,
         )
-        self._repository.add(assignment)
-        self._event_publisher.assignment_created(assignment)
+        outbox_event = self._event_publisher.assignment_created(assignment)
+        self._repository.add(assignment, outbox_event)
         return assignment
