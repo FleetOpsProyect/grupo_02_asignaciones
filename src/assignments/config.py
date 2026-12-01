@@ -35,9 +35,13 @@ class Settings(BaseSettings):
     # URL base de los servicios de Vehiculos y Conductores (otros microservicios
     # de FleetOps). None mientras no se conecten con un ambiente real: en ese
     # caso, crear una asignacion siempre falla con 503 (servicio no disponible).
-    vehiculos_url: str | None = Field(default=None, validation_alias="VEHICULOS_URL")
-    conductores_url: str | None = Field(default=None, validation_alias="CONDUCTORES_URL")
+    api_gate_way_url: str | None = Field(default=None, validation_alias="API_GATE_WAY_URL")
+    # vehiculos_url: str | None = Field(default=None, validation_alias="VEHICULOS_URL")
+    # conductores_url: str | None = Field(default=None, validation_alias="CONDUCTORES_URL")
     http_timeout_ms: int = Field(default=3000, validation_alias="HTTP_TIMEOUT_MS")
+    # Temporalmente en True para usar IDs de ejemplo en Vehiculos mientras
+    # /vehicles no este en el API Gateway. Poner en False al conectarlo.
+    use_mock_vehicles: bool = Field(default=True, validation_alias="USE_MOCK_VEHICLES")
 
     # Swagger UI queda deshabilitado por defecto (OWASP A05): no es necesario
     # exponerlo en produccion y reduce la superficie de ataque. Se habilita

@@ -29,6 +29,7 @@ from assignments.adapters.outbound.cache import build_cache_health_check, build_
 from assignments.adapters.outbound.http_clients import (
     HttpDriverDirectory,
     HttpVehicleDirectory,
+    StubVehicleDirectory,
     UnconfiguredDirectory,
 )
 from assignments.adapters.outbound.messaging import LoggingAssignmentEventPublisher
@@ -118,12 +119,14 @@ def create_app(
 
 
 def _build_vehicle_directory(settings: Settings) -> VehicleDirectoryPort:
-    if settings.vehiculos_url is None:
+    if settings.use_mock_vehicles:
+        return StubVehicleDirectory()
+    if not settings.api_gate_way_url:
         return UnconfiguredDirectory("Vehiculos")
-    return HttpVehicleDirectory(settings.vehiculos_url, settings.http_timeout_ms / 1000)
+    return HttpVehicleDirectory(settings.api_gate_way_url, settings.http_timeout_ms / 1000)
 
 
 def _build_driver_directory(settings: Settings) -> DriverDirectoryPort:
-    if settings.conductores_url is None:
+    if not settings.api_gate_way_url:
         return UnconfiguredDirectory("Conductores")
-    return HttpDriverDirectory(settings.conductores_url, settings.http_timeout_ms / 1000)
+    return HttpDriverDirectory(settings.api_gate_way_url, settings.http_timeout_ms / 1000)

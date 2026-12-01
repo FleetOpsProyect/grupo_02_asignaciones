@@ -20,12 +20,26 @@ class HttpVehicleDirectory:
 
     def find_active(self, vehicle_type: str, valid_until: date) -> list[str]:
         payload = fetch_json_list(
-            f"{self._base_url}/vehiculos",
+            f"{self._base_url}/vehicles",
             params={
-                "estado": "ACTIVO",
-                "tipo": vehicle_type,
-                "vigencia_hasta": valid_until.isoformat(),
+                "status": "ACTIVE",
+                "type": vehicle_type,
+                "valid_until": valid_until.isoformat(),
             },
             timeout_seconds=self._timeout_seconds,
         )
         return extract_ids(payload)
+
+
+class StubVehicleDirectory:
+    """Directorio en memoria temporal con IDs de ejemplo para Vehiculos.
+
+    Se usa mientras /vehicles no este disponible en el API Gateway, para
+    probar POST /assignment en produccion junto con Conductores real.
+    """
+
+    def __init__(self, ids: tuple[str, ...] = ("veh-1", "veh-2", "veh-3")) -> None:
+        self._ids = ids
+
+    def find_active(self, vehicle_type: str, valid_until: date) -> list[str]:
+        return list(self._ids)

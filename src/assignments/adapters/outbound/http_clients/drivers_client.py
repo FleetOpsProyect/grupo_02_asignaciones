@@ -20,8 +20,8 @@ class HttpDriverDirectory:
 
     def find_active(self, valid_until: date) -> list[str]:
         payload = fetch_json_list(
-            f"{self._base_url}/conductores",
-            params={"estado": "ACTIVO", "vigencia_hasta": valid_until.isoformat()},
+            f"{self._base_url}/drivers",
+            params={"status": "ACTIVE", "valid_until": valid_until.isoformat()},
             timeout_seconds=self._timeout_seconds,
         )
         return extract_ids(payload)

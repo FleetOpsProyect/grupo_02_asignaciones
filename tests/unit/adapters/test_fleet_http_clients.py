@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 import requests
 
-from assignments.adapters.outbound.http_clients import UnconfiguredDirectory
+from assignments.adapters.outbound.http_clients import StubVehicleDirectory, UnconfiguredDirectory
 from assignments.adapters.outbound.http_clients.drivers_client import HttpDriverDirectory
 from assignments.adapters.outbound.http_clients.vehicles_client import HttpVehicleDirectory
 from assignments.application.errors import ExternalServiceUnavailableError
@@ -35,66 +35,107 @@ def test_vehicle_directory_extracts_ids_from_a_successful_response(
     def fake_get(url: str, params: dict[str, str], timeout: float) -> _FakeResponse:
         captured["url"] = url
         captured["params"] = params
-        return _FakeResponse([{"id": "veh-1"}, {"id": "veh-2"}])
+        return _FakeResponse(
+            {
+                "content": [{"vehicle_id": "veh-1"}, {"id": "veh-2"}],
+                "page": 0,
+                "size": 20,
+                "total": 2,
+                "summary": {"ACTIVE": 2},
+            }
+        )
 
     monkeypatch.setattr(requests, "get", fake_get)
     directory = HttpVehicleDirectory("http://vehiculos.local", timeout_seconds=1.0)
 
-    ids = directory.find_active("CAMIONETA", date(2026, 3, 1))
+    ids = directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
 
     assert ids == ["veh-1", "veh-2"]
-    assert captured["url"] == "http://vehiculos.local/vehiculos"
+    assert captured["url"] == "http://vehiculos.local/vehicles"
     assert captured["params"] == {
-        "estado": "ACTIVO",
-        "tipo": "CAMIONETA",
-        "vigencia_hasta": "2026-03-01",
+        "status": "ACTIVE",
+        "type": "PICKUP_TRUCK",
+        "valid_until": "2026-03-01",
     }
 
 
 def test_driver_directory_extracts_ids_from_a_successful_response(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: _FakeResponse([{"id": "drv-1"}]))
+    captured: dict[str, Any] = {}
+
+    def fake_get(url: str, params: dict[str, str], timeout: float) -> _FakeResponse:
+        captured["url"] = url
+        captured["params"] = params
+        return _FakeResponse(
+            {
+                "content": [{"id": "drv-1"}],
+                "total": 1,
+                "truncated": False,
+            }
+        )
+
+    monkeypatch.setattr(requests, "get", fake_get)
     directory = HttpDriverDirectory("http://conductores.local", timeout_seconds=1.0)
 
     ids = directory.find_active(date(2026, 3, 1))
 
     assert ids == ["drv-1"]
+    assert captured["url"] == "http://conductores.local/drivers"
+    assert captured["params"] == {
+        "status": "ACTIVE",
+        "valid_until": "2026-03-01",
+    }
 
 
 def test_vehicle_directory_raises_when_the_request_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_get(*args: object, **kwargs: object) -> _FakeResponse:
+    def fake_get(*_args: object, **_kwargs: object) -> _FakeResponse:
         raise requests.ConnectionError("no se pudo conectar")
 
     monkeypatch.setattr(requests, "get", fake_get)
     directory = HttpVehicleDirectory("http://vehiculos.local", timeout_seconds=1.0)
 
     with pytest.raises(ExternalServiceUnavailableError):
-        directory.find_active("CAMIONETA", date(2026, 3, 1))
+        directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
 
 
 def test_vehicle_directory_raises_when_the_response_is_not_2xx(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: _FakeResponse([], status_code=500))
+    def fake_get(*_args: object, **_kwargs: object) -> _FakeResponse:
+        return _FakeResponse({"content": []}, status_code=500)
+
+    monkeypatch.setattr(requests, "get", fake_get)
     directory = HttpVehicleDirectory("http://vehiculos.local", timeout_seconds=1.0)
 
     with pytest.raises(ExternalServiceUnavailableError):
-        directory.find_active("CAMIONETA", date(2026, 3, 1))
+        directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
 
 
-def test_vehicle_directory_raises_when_the_payload_is_not_a_list(
+def test_vehicle_directory_raises_when_the_payload_has_unexpected_shape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: _FakeResponse({"items": []}))
+    def fake_get(*_args: object, **_kwargs: object) -> _FakeResponse:
+        return _FakeResponse({"items": []})
+
+    monkeypatch.setattr(requests, "get", fake_get)
     directory = HttpVehicleDirectory("http://vehiculos.local", timeout_seconds=1.0)
 
     with pytest.raises(ExternalServiceUnavailableError):
-        directory.find_active("CAMIONETA", date(2026, 3, 1))
+        directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
 
 
 def test_unconfigured_directory_always_raises() -> None:
     directory = UnconfiguredDirectory("Vehiculos")
 
     with pytest.raises(ExternalServiceUnavailableError):
-        directory.find_active("CAMIONETA", date(2026, 3, 1))
+        directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
+
+
+def test_stub_vehicle_directory_returns_copy_of_example_ids() -> None:
+    directory = StubVehicleDirectory(("veh-1", "veh-2"))
+
+    first = directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
+    first.append("mutated")
+
+    assert directory.find_active("VAN", date(2026, 3, 2)) == ["veh-1", "veh-2"]
