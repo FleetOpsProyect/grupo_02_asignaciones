@@ -1,44 +1,84 @@
 """Helper interno compartido por los clientes HTTP a Vehiculos y Conductores.
 
-El contrato real de esas respuestas (forma exacta del JSON, paginacion,
-nombres de campos) todavia no esta acordado con los equipos que las
-desarrollan. Se asume, segun el documento de contexto del curso, que cada
-servicio devuelve un arreglo JSON de objetos con al menos un campo "id".
-Ajustar `extract_ids` cuando se conozca el contrato real de cada servicio.
+Ambos microservicios (Vehiculos G7 y Conductores G9) envuelven el listado de
+resultados dentro de la clave `"content"` de un objeto JSON:
+- Conductores: `{"content": [{"id": "..."}], "total": ..., "truncated": ...}`
+- Vehiculos: `{"content": [{"id" | "vehicle_id": "..."}], "page": ..., "size": ...,
+  "total": ..., "summary": ...}`
 """
 
 from __future__ import annotations
+
+from typing import Protocol
 
 import requests
 
 from assignments.application.errors import ExternalServiceUnavailableError
 
 
-def fetch_json_list(
-    url: str, params: dict[str, str], timeout_seconds: float
-) -> list[dict[str, object]]:
-    """Hace un GET y devuelve el cuerpo como lista de objetos JSON.
+class TokenProvider(Protocol):
+    """Fuente de un access token Bearer para autenticar llamadas salientes."""
 
-    Traduce cualquier falla de red, timeout o respuesta no-2xx a
-    ExternalServiceUnavailableError, que la capa de aplicacion mapea a 503.
+    def get_token(self) -> str: ...
+
+
+def fetch_json_list(
+    url: str,
+    params: dict[str, str],
+    timeout_seconds: float,
+    token_provider: TokenProvider | None = None,
+) -> list[dict[str, object]]:
+    """Hace un GET y extrae la lista de objetos desde la clave `"content"`.
+
+    Si se pasa `token_provider`, el token que entrega se manda como header
+    `Authorization: Bearer <token>` (requerido por el authorizer de Cognito
+    que protege el API Gateway). Traduce cualquier falla de red, timeout,
+    respuesta no-2xx o formato JSON inesperado a ExternalServiceUnavailableError,
+    que la capa de aplicacion mapea a 503; lo mismo pasa si falla la obtencion
+    del propio token.
     """
+    headers: dict[str, str] = {}
+    if token_provider is not None:
+        headers["Authorization"] = f"Bearer {token_provider.get_token()}"
+
     try:
-        response = requests.get(url, params=params, timeout=timeout_seconds)
+        response = requests.get(url, params=params, headers=headers, timeout=timeout_seconds)
         response.raise_for_status()
     except requests.RequestException as error:
         raise ExternalServiceUnavailableError(f"{url} no respondio") from error
 
-    payload = response.json()
-    if not isinstance(payload, list):
+    try:
+        payload = response.json()
+    except ValueError as error:
         raise ExternalServiceUnavailableError(
-            f"Respuesta inesperada de {url}: se esperaba un arreglo JSON"
+            f"Respuesta inesperada de {url}: JSON invalido"
+        ) from error
+
+    if isinstance(payload, dict) and isinstance(payload.get("content"), list):
+        items = payload["content"]
+    elif isinstance(payload, list):
+        items = payload
+    else:
+        raise ExternalServiceUnavailableError(
+            f"Respuesta inesperada de {url}: se esperaba un objeto con lista 'content'"
         )
-    return payload
+
+    if not all(isinstance(item, dict) for item in items):
+        raise ExternalServiceUnavailableError(
+            f"Respuesta inesperada de {url}: elementos de 'content' no son objetos"
+        )
+
+    return [dict(item) for item in items]
 
 
 def extract_ids(payload: list[dict[str, object]]) -> list[str]:
-    """Extrae el campo "id" de cada objeto de la respuesta."""
-    return [str(item["id"]) for item in payload if "id" in item]
+    """Extrae el identificador (`id` o `vehicle_id`) de cada objeto de la respuesta."""
+    ids: list[str] = []
+    for item in payload:
+        raw_id = item.get("id") if item.get("id") is not None else item.get("vehicle_id")
+        if raw_id is not None:
+            ids.append(str(raw_id))
+    return ids
 
 
 class UnconfiguredDirectory:

@@ -25,10 +25,13 @@ from assignments.adapters.inbound.http.health import HealthCheck
 from assignments.adapters.inbound.http.health import blp as health_blp
 from assignments.adapters.inbound.http.middleware import register_correlation_id
 from assignments.adapters.inbound.http.rate_limit import limiter
+from assignments.adapters.outbound.auth import CognitoM2MTokenProvider
 from assignments.adapters.outbound.cache import build_cache_health_check, build_redis_client
 from assignments.adapters.outbound.http_clients import (
     HttpDriverDirectory,
     HttpVehicleDirectory,
+    StubVehicleDirectory,
+    TokenProvider,
     UnconfiguredDirectory,
 )
 from assignments.adapters.outbound.messaging import LoggingAssignmentEventPublisher
@@ -117,13 +120,40 @@ def create_app(
     return app
 
 
+def _build_token_provider(settings: Settings) -> TokenProvider | None:
+    """Construye el proveedor de tokens de Cognito si hay credenciales completas.
+
+    Sin `client_id`, `username` y `password` configurados, devuelve None: los
+    clientes HTTP llaman al API Gateway sin header Authorization.
+    """
+    if not (settings.cognito_client_id and settings.cognito_username and settings.cognito_password):
+        return None
+    return CognitoM2MTokenProvider(
+        idp_url=settings.cognito_idp_url,
+        client_id=settings.cognito_client_id,
+        username=settings.cognito_username,
+        password=settings.cognito_password,
+        timeout_seconds=settings.http_timeout_ms / 1000,
+    )
+
+
 def _build_vehicle_directory(settings: Settings) -> VehicleDirectoryPort:
-    if settings.vehiculos_url is None:
+    if settings.use_mock_vehicles:
+        return StubVehicleDirectory()
+    if not settings.api_gate_way_url:
         return UnconfiguredDirectory("Vehiculos")
-    return HttpVehicleDirectory(settings.vehiculos_url, settings.http_timeout_ms / 1000)
+    return HttpVehicleDirectory(
+        settings.api_gate_way_url,
+        settings.http_timeout_ms / 1000,
+        token_provider=_build_token_provider(settings),
+    )
 
 
 def _build_driver_directory(settings: Settings) -> DriverDirectoryPort:
-    if settings.conductores_url is None:
+    if not settings.api_gate_way_url:
         return UnconfiguredDirectory("Conductores")
-    return HttpDriverDirectory(settings.conductores_url, settings.http_timeout_ms / 1000)
+    return HttpDriverDirectory(
+        settings.api_gate_way_url,
+        settings.http_timeout_ms / 1000,
+        token_provider=_build_token_provider(settings),
+    )
