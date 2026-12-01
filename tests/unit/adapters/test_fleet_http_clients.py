@@ -139,3 +139,4 @@ def test_stub_vehicle_directory_returns_copy_of_example_ids() -> None:
     first.append("mutated")
 
     assert directory.find_active("VAN", date(2026, 3, 2)) == ["veh-1", "veh-2"]
+    
