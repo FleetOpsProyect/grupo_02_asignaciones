@@ -1,4 +1,4 @@
-"""Pruebas del proveedor de tokens M2M de Cognito."""
+"""Pruebas del proveedor de tokens de Cognito (USER_PASSWORD_AUTH)."""
 
 from __future__ import annotations
 
@@ -24,58 +24,43 @@ class _FakeResponse:
         return self._payload
 
 
-def test_fetches_and_caches_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
+def _provider(**overrides: Any) -> CognitoM2MTokenProvider:
+    defaults: dict[str, Any] = {
+        "idp_url": "https://cognito-idp.us-east-1.amazonaws.com/",
+        "client_id": "client-1",
+        "username": "admin1",
+        "password": "secret-1",
+        "timeout_seconds": 1.0,
+    }
+    defaults.update(overrides)
+    return CognitoM2MTokenProvider(**defaults)
+
+
+def test_fetches_and_caches_the_id_token(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[dict[str, Any]] = []
 
     def fake_post(
-        url: str, data: dict[str, str], auth: tuple[str, str], timeout: float
+        url: str, json: dict[str, Any], headers: dict[str, str], timeout: float
     ) -> _FakeResponse:
-        calls.append({"url": url, "data": data, "auth": auth})
-        return _FakeResponse({"access_token": "tok-1", "expires_in": 3600})
+        calls.append({"url": url, "json": json, "headers": headers})
+        return _FakeResponse({"AuthenticationResult": {"IdToken": "id-tok-1", "ExpiresIn": 3600}})
 
     monkeypatch.setattr(requests, "post", fake_post)
-    provider = CognitoM2MTokenProvider(
-        token_url="https://auth.example.com/oauth2/token",
-        client_id="client-1",
-        client_secret="secret-1",
-        scope="fleetops-api/read",
-        timeout_seconds=1.0,
-    )
+    provider = _provider()
 
     first = provider.get_token()
     second = provider.get_token()
 
-    assert first == "tok-1"
-    assert second == "tok-1"
+    assert first == "id-tok-1"
+    assert second == "id-tok-1"
     assert len(calls) == 1
-    assert calls[0]["url"] == "https://auth.example.com/oauth2/token"
-    assert calls[0]["auth"] == ("client-1", "secret-1")
-    assert calls[0]["data"] == {"grant_type": "client_credentials", "scope": "fleetops-api/read"}
-
-
-def test_omits_scope_from_the_request_when_not_configured(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    calls: list[dict[str, Any]] = []
-
-    def fake_post(
-        url: str, data: dict[str, str], auth: tuple[str, str], timeout: float
-    ) -> _FakeResponse:
-        calls.append({"data": data})
-        return _FakeResponse({"access_token": "tok-1", "expires_in": 3600})
-
-    monkeypatch.setattr(requests, "post", fake_post)
-    provider = CognitoM2MTokenProvider(
-        token_url="https://auth.example.com/oauth2/token",
-        client_id="client-1",
-        client_secret="secret-1",
-        scope=None,
-        timeout_seconds=1.0,
-    )
-
-    provider.get_token()
-
-    assert calls[0]["data"] == {"grant_type": "client_credentials"}
+    assert calls[0]["url"] == "https://cognito-idp.us-east-1.amazonaws.com/"
+    assert calls[0]["headers"]["X-Amz-Target"] == "AWSCognitoIdentityProviderService.InitiateAuth"
+    assert calls[0]["json"] == {
+        "AuthFlow": "USER_PASSWORD_AUTH",
+        "ClientId": "client-1",
+        "AuthParameters": {"USERNAME": "admin1", "PASSWORD": "secret-1"},
+    }
 
 
 def test_requests_a_new_token_once_the_cached_one_expired(
@@ -83,8 +68,8 @@ def test_requests_a_new_token_once_the_cached_one_expired(
 ) -> None:
     responses = iter(
         [
-            _FakeResponse({"access_token": "tok-1", "expires_in": 0}),
-            _FakeResponse({"access_token": "tok-2", "expires_in": 3600}),
+            _FakeResponse({"AuthenticationResult": {"IdToken": "id-tok-1", "ExpiresIn": 0}}),
+            _FakeResponse({"AuthenticationResult": {"IdToken": "id-tok-2", "ExpiresIn": 3600}}),
         ]
     )
 
@@ -92,70 +77,55 @@ def test_requests_a_new_token_once_the_cached_one_expired(
         return next(responses)
 
     monkeypatch.setattr(requests, "post", fake_post)
-    provider = CognitoM2MTokenProvider(
-        token_url="https://auth.example.com/oauth2/token",
-        client_id="client-1",
-        client_secret="secret-1",
-        scope=None,
-        timeout_seconds=1.0,
-    )
+    provider = _provider()
 
-    assert provider.get_token() == "tok-1"
-    assert provider.get_token() == "tok-2"
+    assert provider.get_token() == "id-tok-1"
+    assert provider.get_token() == "id-tok-2"
 
 
-def test_raises_when_the_token_endpoint_does_not_respond(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_raises_when_cognito_does_not_respond(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_post(*_args: object, **_kwargs: object) -> _FakeResponse:
         raise requests.ConnectionError("no se pudo conectar")
 
     monkeypatch.setattr(requests, "post", fake_post)
-    provider = CognitoM2MTokenProvider(
-        token_url="https://auth.example.com/oauth2/token",
-        client_id="client-1",
-        client_secret="secret-1",
-        scope=None,
-        timeout_seconds=1.0,
-    )
+    provider = _provider()
 
     with pytest.raises(ExternalServiceUnavailableError):
         provider.get_token()
 
 
-def test_raises_when_the_token_endpoint_rejects_the_credentials(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_raises_when_cognito_rejects_the_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     def fake_post(*_args: object, **_kwargs: object) -> _FakeResponse:
-        return _FakeResponse({"message": "Unauthorized"}, status_code=401)
+        return _FakeResponse({"__type": "NotAuthorizedException"}, status_code=400)
 
     monkeypatch.setattr(requests, "post", fake_post)
-    provider = CognitoM2MTokenProvider(
-        token_url="https://auth.example.com/oauth2/token",
-        client_id="client-1",
-        client_secret="bad-secret",
-        scope=None,
-        timeout_seconds=1.0,
-    )
+    provider = _provider(password="clave-incorrecta")
 
     with pytest.raises(ExternalServiceUnavailableError):
         provider.get_token()
 
 
-def test_raises_when_the_response_is_missing_the_access_token(
+def test_raises_when_cognito_returns_a_challenge_instead_of_tokens(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_post(*_args: object, **_kwargs: object) -> _FakeResponse:
-        return _FakeResponse({"expires_in": 3600})
+        return _FakeResponse({"ChallengeName": "NEW_PASSWORD_REQUIRED", "ChallengeParameters": {}})
 
     monkeypatch.setattr(requests, "post", fake_post)
-    provider = CognitoM2MTokenProvider(
-        token_url="https://auth.example.com/oauth2/token",
-        client_id="client-1",
-        client_secret="secret-1",
-        scope=None,
-        timeout_seconds=1.0,
-    )
+    provider = _provider()
+
+    with pytest.raises(ExternalServiceUnavailableError, match="NEW_PASSWORD_REQUIRED"):
+        provider.get_token()
+
+
+def test_raises_when_the_response_is_missing_the_id_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_post(*_args: object, **_kwargs: object) -> _FakeResponse:
+        return _FakeResponse({"AuthenticationResult": {"ExpiresIn": 3600}})
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    provider = _provider()
 
     with pytest.raises(ExternalServiceUnavailableError):
         provider.get_token()

@@ -88,8 +88,8 @@ def test_build_token_provider_returns_none_without_full_cognito_credentials() ->
 
     partial = Settings(
         database_url="postgresql://unused",
-        cognito_token_url="https://auth.example.com/oauth2/token",
         cognito_client_id="client-1",
+        cognito_username="admin1",
     )
     assert _build_token_provider(partial) is None
 
@@ -97,10 +97,9 @@ def test_build_token_provider_returns_none_without_full_cognito_credentials() ->
 def test_build_token_provider_builds_a_cognito_provider_with_full_credentials() -> None:
     settings = Settings(
         database_url="postgresql://unused",
-        cognito_token_url="https://auth.example.com/oauth2/token",
         cognito_client_id="client-1",
-        cognito_client_secret="secret-1",
-        cognito_scope="fleetops-api/read",
+        cognito_username="admin1",
+        cognito_password="secret-1",
     )
 
     provider = _build_token_provider(settings)
@@ -114,9 +113,9 @@ def test_directory_builders_attach_a_token_provider_when_cognito_is_configured()
         database_url="postgresql://unused",
         api_gate_way_url="https://gw.example.com",
         use_mock_vehicles=False,
-        cognito_token_url="https://auth.example.com/oauth2/token",
         cognito_client_id="client-1",
-        cognito_client_secret="secret-1",
+        cognito_username="admin1",
+        cognito_password="secret-1",
     )
 
     vehicle_directory = _build_vehicle_directory(settings)

@@ -121,20 +121,18 @@ def create_app(
 
 
 def _build_token_provider(settings: Settings) -> TokenProvider | None:
-    """Construye el proveedor de tokens M2M de Cognito si hay credenciales completas.
+    """Construye el proveedor de tokens de Cognito si hay credenciales completas.
 
-    Sin `token_url`, `client_id` y `client_secret` configurados, devuelve
-    None: los clientes HTTP llaman al API Gateway sin header Authorization.
+    Sin `client_id`, `username` y `password` configurados, devuelve None: los
+    clientes HTTP llaman al API Gateway sin header Authorization.
     """
-    if not (
-        settings.cognito_token_url and settings.cognito_client_id and settings.cognito_client_secret
-    ):
+    if not (settings.cognito_client_id and settings.cognito_username and settings.cognito_password):
         return None
     return CognitoM2MTokenProvider(
-        token_url=settings.cognito_token_url,
+        idp_url=settings.cognito_idp_url,
         client_id=settings.cognito_client_id,
-        client_secret=settings.cognito_client_secret,
-        scope=settings.cognito_scope,
+        username=settings.cognito_username,
+        password=settings.cognito_password,
         timeout_seconds=settings.http_timeout_ms / 1000,
     )
 
