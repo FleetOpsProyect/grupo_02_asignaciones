@@ -32,9 +32,12 @@ def test_vehicle_directory_extracts_ids_from_a_successful_response(
 ) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_get(url: str, params: dict[str, str], timeout: float) -> _FakeResponse:
+    def fake_get(
+        url: str, params: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _FakeResponse:
         captured["url"] = url
         captured["params"] = params
+        captured["headers"] = headers
         return _FakeResponse(
             {
                 "content": [{"vehicle_id": "veh-1"}, {"id": "veh-2"}],
@@ -57,6 +60,7 @@ def test_vehicle_directory_extracts_ids_from_a_successful_response(
         "type": "PICKUP_TRUCK",
         "valid_until": "2026-03-01",
     }
+    assert captured["headers"] == {}
 
 
 def test_driver_directory_extracts_ids_from_a_successful_response(
@@ -64,9 +68,12 @@ def test_driver_directory_extracts_ids_from_a_successful_response(
 ) -> None:
     captured: dict[str, Any] = {}
 
-    def fake_get(url: str, params: dict[str, str], timeout: float) -> _FakeResponse:
+    def fake_get(
+        url: str, params: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _FakeResponse:
         captured["url"] = url
         captured["params"] = params
+        captured["headers"] = headers
         return _FakeResponse(
             {
                 "content": [{"id": "drv-1"}],
@@ -86,6 +93,61 @@ def test_driver_directory_extracts_ids_from_a_successful_response(
         "status": "ACTIVE",
         "valid_until": "2026-03-01",
     }
+    assert captured["headers"] == {}
+
+
+class _FakeTokenProvider:
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def get_token(self) -> str:
+        return self._token
+
+
+def test_vehicle_directory_sends_a_bearer_token_when_a_token_provider_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_get(
+        url: str, params: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _FakeResponse:
+        captured["headers"] = headers
+        return _FakeResponse({"content": []})
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpVehicleDirectory(
+        "http://vehiculos.local",
+        timeout_seconds=1.0,
+        token_provider=_FakeTokenProvider("tok-abc"),
+    )
+
+    directory.find_active("VAN", date(2026, 3, 1))
+
+    assert captured["headers"] == {"Authorization": "Bearer tok-abc"}
+
+
+def test_driver_directory_sends_a_bearer_token_when_a_token_provider_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_get(
+        url: str, params: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _FakeResponse:
+        captured["headers"] = headers
+        return _FakeResponse({"content": []})
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpDriverDirectory(
+        "http://conductores.local",
+        timeout_seconds=1.0,
+        token_provider=_FakeTokenProvider("tok-xyz"),
+    )
+
+    directory.find_active(date(2026, 3, 1))
+
+    assert captured["headers"] == {"Authorization": "Bearer tok-xyz"}
 
 
 def test_vehicle_directory_raises_when_the_request_fails(monkeypatch: pytest.MonkeyPatch) -> None:

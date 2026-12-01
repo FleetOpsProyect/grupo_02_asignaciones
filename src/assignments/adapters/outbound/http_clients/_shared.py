@@ -9,22 +9,40 @@ resultados dentro de la clave `"content"` de un objeto JSON:
 
 from __future__ import annotations
 
+from typing import Protocol
+
 import requests
 
 from assignments.application.errors import ExternalServiceUnavailableError
 
 
+class TokenProvider(Protocol):
+    """Fuente de un access token Bearer para autenticar llamadas salientes."""
+
+    def get_token(self) -> str: ...
+
+
 def fetch_json_list(
-    url: str, params: dict[str, str], timeout_seconds: float
+    url: str,
+    params: dict[str, str],
+    timeout_seconds: float,
+    token_provider: TokenProvider | None = None,
 ) -> list[dict[str, object]]:
     """Hace un GET y extrae la lista de objetos desde la clave `"content"`.
 
-    Traduce cualquier falla de red, timeout, respuesta no-2xx o formato JSON
-    inesperado a ExternalServiceUnavailableError, que la capa de aplicacion
-    mapea a 503.
+    Si se pasa `token_provider`, el token que entrega se manda como header
+    `Authorization: Bearer <token>` (requerido por el authorizer de Cognito
+    que protege el API Gateway). Traduce cualquier falla de red, timeout,
+    respuesta no-2xx o formato JSON inesperado a ExternalServiceUnavailableError,
+    que la capa de aplicacion mapea a 503; lo mismo pasa si falla la obtencion
+    del propio token.
     """
+    headers: dict[str, str] = {}
+    if token_provider is not None:
+        headers["Authorization"] = f"Bearer {token_provider.get_token()}"
+
     try:
-        response = requests.get(url, params=params, timeout=timeout_seconds)
+        response = requests.get(url, params=params, headers=headers, timeout=timeout_seconds)
         response.raise_for_status()
     except requests.RequestException as error:
         raise ExternalServiceUnavailableError(f"{url} no respondio") from error

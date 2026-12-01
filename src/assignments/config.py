@@ -43,6 +43,19 @@ class Settings(BaseSettings):
     # /vehicles no este en el API Gateway. Poner en False al conectarlo.
     use_mock_vehicles: bool = Field(default=True, validation_alias="USE_MOCK_VEHICLES")
 
+    # Credenciales M2M (OAuth2 client_credentials) del User Pool de Cognito
+    # que protege el API Gateway. Sin las tres (url, client id y secret), las
+    # llamadas a Vehiculos/Conductores se hacen sin token y el Gateway las
+    # rechaza con 401, lo que termina en 503 para quien pide la asignacion.
+    cognito_token_url: str | None = Field(default=None, validation_alias="COGNITO_TOKEN_URL")
+    cognito_client_id: str | None = Field(default=None, validation_alias="COGNITO_CLIENT_ID")
+    cognito_client_secret: str | None = Field(
+        default=None, validation_alias="COGNITO_CLIENT_SECRET"
+    )
+    # Algunos User Pools exigen indicar el scope del resource server, p.ej.
+    # "fleetops-api/read". Opcional: se omite del request si no se define.
+    cognito_scope: str | None = Field(default=None, validation_alias="COGNITO_SCOPE")
+
     # Swagger UI queda deshabilitado por defecto (OWASP A05): no es necesario
     # exponerlo en produccion y reduce la superficie de ataque. Se habilita
     # explicitamente en desarrollo con ENABLE_SWAGGER=true.

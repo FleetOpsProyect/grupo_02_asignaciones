@@ -8,15 +8,25 @@ from __future__ import annotations
 
 from datetime import date
 
-from assignments.adapters.outbound.http_clients._shared import extract_ids, fetch_json_list
+from assignments.adapters.outbound.http_clients._shared import (
+    TokenProvider,
+    extract_ids,
+    fetch_json_list,
+)
 
 
 class HttpVehicleDirectory:
     """Consulta GET /vehiculos?estado=ACTIVO&tipo={tipo}&vigencia_hasta={fecha}."""
 
-    def __init__(self, base_url: str, timeout_seconds: float) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float,
+        token_provider: TokenProvider | None = None,
+    ) -> None:
         self._base_url = base_url.rstrip("/")
         self._timeout_seconds = timeout_seconds
+        self._token_provider = token_provider
 
     def find_active(self, vehicle_type: str, valid_until: date) -> list[str]:
         payload = fetch_json_list(
@@ -27,6 +37,7 @@ class HttpVehicleDirectory:
                 "valid_until": valid_until.isoformat(),
             },
             timeout_seconds=self._timeout_seconds,
+            token_provider=self._token_provider,
         )
         return extract_ids(payload)
 
