@@ -23,4 +23,3 @@ def test_get_settings_reads_environment(monkeypatch: pytest.MonkeyPatch) -> None
     settings = get_settings()
     assert settings.database_url == "postgresql://from-env"
     assert settings.use_mock_vehicles is False
-    
