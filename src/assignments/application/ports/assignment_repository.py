@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
+from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.domain.assignment import Assignment, AssignmentStatus
 
 
@@ -29,8 +30,8 @@ class AssignmentFilters:
 class AssignmentRepository(Protocol):
     """Puerto de persistencia de asignaciones. Lo implementa un adapter outbound."""
 
-    def add(self, assignment: Assignment) -> None:
-        """Guarda una asignacion nueva."""
+    def add(self, assignment: Assignment, outbox_event: OutboxEvent) -> None:
+        """Guarda una asignacion nueva junto con su evento de outbox, en una sola transaccion."""
         ...
 
     def get_by_id(self, assignment_id: uuid.UUID) -> Assignment | None:

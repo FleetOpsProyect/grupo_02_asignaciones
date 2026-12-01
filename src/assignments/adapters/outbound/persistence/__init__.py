@@ -9,12 +9,19 @@ from assignments.adapters.outbound.persistence.assignment_repository import (
 )
 from assignments.adapters.outbound.persistence.base import Base
 from assignments.adapters.outbound.persistence.engine import build_engine, build_session_factory
-from assignments.adapters.outbound.persistence.models import AssignmentModel
+from assignments.adapters.outbound.persistence.models import AssignmentModel, OutboxEventModel
+from assignments.adapters.outbound.persistence.outbox_repository import (
+    PendingOutboxEvent,
+    SqlAlchemyOutboxRepository,
+)
 
 __all__ = [
     "AssignmentModel",
     "Base",
+    "OutboxEventModel",
+    "PendingOutboxEvent",
     "SqlAlchemyAssignmentRepository",
+    "SqlAlchemyOutboxRepository",
     "build_engine",
     "build_session_factory",
 ]

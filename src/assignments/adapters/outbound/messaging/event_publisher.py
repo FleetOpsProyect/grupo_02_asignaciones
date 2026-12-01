@@ -1,36 +1,48 @@
-"""Publicador de eventos de asignaciones.
+"""Arma los eventos de asignaciones para el outbox (topic fleetops_assignment_events).
 
-El broker de eventos (Kafka o RabbitMQ) todavia no esta acordado entre los
-equipos de FleetOps. Mientras tanto, este adapter solo deja constancia del
-evento en el log estructurado del servicio, con los mismos datos que tendria
-el evento real, para no bloquear el resto de la implementacion. Cuando se
-decida el broker, se agrega un adapter nuevo que publique de verdad y
-cumpla el mismo puerto `AssignmentEventPublisher`, sin tocar `application/`.
+No publica nada directo: solo arma el sobre estandar del catalogo de eventos
+de FleetOps. La publicacion real a SNS la hace el proceso de fondo
+`SnsOutboxPublisher`, leyendo lo que este adapter deja en `outbox_events`.
 """
 
 from __future__ import annotations
 
-import logging
+import uuid
+from datetime import timedelta, timezone
 
+from assignments.application.ports.event_publisher import OutboxEvent
+from assignments.correlation import generate_correlation_id, get_correlation_id
 from assignments.domain.assignment import Assignment
 
-logger = logging.getLogger(__name__)
+# Convencion del equipo: fechas y horas de los eventos en GMT-5 (Colombia).
+_COLOMBIA_TZ = timezone(timedelta(hours=-5))
+_SOURCE = "assignment"
 
 
-class LoggingAssignmentEventPublisher:
-    """Implementacion provisional de AssignmentEventPublisher: solo registra en el log."""
+class AssignmentEventFactory:
+    """Implementacion de AssignmentEventPublisher: arma el evento, no lo publica."""
 
-    def assignment_created(self, assignment: Assignment) -> None:
-        logger.info(
-            "assignment_created_event",
-            extra={
-                "event": "assignment_created_event",
+    def assignment_created(self, assignment: Assignment) -> OutboxEvent:
+        event_id = uuid.uuid4()
+        event_type = "assignment_created_event"
+        payload = {
+            "event_id": str(event_id),
+            "event_type": event_type,
+            "occurred_at": assignment.created_at.astimezone(_COLOMBIA_TZ).isoformat(),
+            "source": _SOURCE,
+            "correlation_id": get_correlation_id() or generate_correlation_id(),
+            "data": {
                 "assignment_id": str(assignment.id),
-                "employee_id": assignment.employee_id,
                 "vehicle_id": assignment.vehicle_id,
                 "driver_id": assignment.driver_id,
-                "vehicle_type": assignment.vehicle_type,
-                "start_date": assignment.start_date.isoformat(),
-                "end_date": assignment.end_date.isoformat(),
+                "requester": assignment.employee_id,
+                # "reason" lo pide el catalogo de eventos pero hoy ninguna HU
+                # de creacion lo captura en el dominio: pendiente con el
+                # equipo agregarlo o confirmar que se puede omitir por ahora.
+                "expected_start_date": assignment.start_date.isoformat(),
+                "expected_end_date": assignment.end_date.isoformat(),
+                "origin": assignment.origin,
+                "destination": assignment.destination,
             },
-        )
+        }
+        return OutboxEvent(id=event_id, event_type=event_type, payload=payload)

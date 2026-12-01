@@ -1,21 +1,39 @@
-"""Puerto para publicar los eventos de dominio de Asignaciones.
+"""Puerto para armar los eventos de dominio de Asignaciones.
 
-El broker (Kafka o RabbitMQ) todavia no esta acordado entre los equipos, asi
-que por ahora el unico adapter concreto solo registra el evento en el log
-(ver `adapters/outbound/messaging`). Cuando se decida el broker, se agrega un
-adapter nuevo que implemente este mismo puerto, sin tocar los casos de uso.
+El broker ya esta decidido (SNS/SQS, ver hoja FleetOps_Endpoints_y_Eventos).
+Este puerto ya no publica nada directo: solo arma el evento (`OutboxEvent`)
+listo para guardarse en `outbox_events` en la misma transaccion que el cambio
+de dominio (Transactional Outbox, el mismo patron que usan los demas equipos).
+La publicacion real a SNS la hace un proceso de fondo aparte que lee esa
+tabla (`adapters/outbound/messaging/sns_outbox_publisher.py`).
 """
 
 from __future__ import annotations
 
-from typing import Protocol
+import uuid
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 from assignments.domain.assignment import Assignment
 
 
-class AssignmentEventPublisher(Protocol):
-    """Puerto de publicacion de eventos de asignaciones."""
+@dataclass(frozen=True)
+class OutboxEvent:
+    """Evento de dominio listo para guardarse en `outbox_events`.
 
-    def assignment_created(self, assignment: Assignment) -> None:
-        """Publica `assignment_created_event` tras crear una asignacion."""
+    `payload` ya es el sobre completo que se va a publicar tal cual
+    (event_id, event_type, occurred_at, source, correlation_id, data), para
+    que el publicador de fondo no tenga que conocer nada del dominio.
+    """
+
+    id: uuid.UUID
+    event_type: str
+    payload: dict[str, Any]
+
+
+class AssignmentEventPublisher(Protocol):
+    """Puerto que arma los eventos de asignaciones para el outbox."""
+
+    def assignment_created(self, assignment: Assignment) -> OutboxEvent:
+        """Arma `assignment_created_event` para guardarlo junto con la asignacion."""
         ...
