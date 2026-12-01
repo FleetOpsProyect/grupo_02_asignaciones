@@ -7,6 +7,7 @@ from datetime import date
 
 from assignments.application.errors import ExternalServiceUnavailableError
 from assignments.application.ports.assignment_repository import AssignmentFilters
+from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.domain.assignment import Assignment, AssignmentStatus
 
 _ACTIVE_STATUSES = (AssignmentStatus.PENDIENTE, AssignmentStatus.EN_CURSO)
@@ -17,9 +18,12 @@ class FakeAssignmentRepository:
 
     def __init__(self, assignments: list[Assignment] | None = None) -> None:
         self._assignments: list[Assignment] = list(assignments or [])
+        self.outbox_events: list[OutboxEvent] = []
 
-    def add(self, assignment: Assignment) -> None:
+    def add(self, assignment: Assignment, outbox_event: OutboxEvent | None = None) -> None:
         self._assignments.append(assignment)
+        if outbox_event is not None:
+            self.outbox_events.append(outbox_event)
 
     def get_by_id(self, assignment_id: uuid.UUID) -> Assignment | None:
         return next((a for a in self._assignments if a.id == assignment_id), None)
@@ -118,5 +122,10 @@ class FakeEventPublisher:
     def __init__(self) -> None:
         self.published: list[Assignment] = []
 
-    def assignment_created(self, assignment: Assignment) -> None:
+    def assignment_created(self, assignment: Assignment) -> OutboxEvent:
         self.published.append(assignment)
+        return OutboxEvent(
+            id=uuid.uuid4(),
+            event_type="assignment_created_event",
+            payload={"data": {"assignment_id": str(assignment.id)}},
+        )

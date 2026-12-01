@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from datetime import date
 
@@ -9,9 +10,14 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 from testcontainers.community.postgres import PostgresContainer
 
-from assignments.adapters.outbound.persistence import Base, SqlAlchemyAssignmentRepository
+from assignments.adapters.outbound.persistence import (
+    Base,
+    OutboxEventModel,
+    SqlAlchemyAssignmentRepository,
+)
 from assignments.adapters.outbound.persistence.engine import build_engine, build_session_factory
 from assignments.application.ports.assignment_repository import AssignmentFilters
+from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.config import Settings
 from assignments.domain.assignment import Assignment, AssignmentStatus
 
@@ -33,8 +39,22 @@ def repository(
 ) -> SqlAlchemyAssignmentRepository:
     with session_factory() as session:
         session.query(Base.metadata.tables["assignments"]).delete()
+        session.query(Base.metadata.tables["outbox_events"]).delete()
         session.commit()
     return SqlAlchemyAssignmentRepository(session_factory)
+
+
+def _outbox_event(assignment: Assignment) -> OutboxEvent:
+    return OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="assignment_created_event",
+        payload={"data": {"assignment_id": str(assignment.id)}},
+    )
+
+
+def _add(repository: SqlAlchemyAssignmentRepository, assignment: Assignment) -> Assignment:
+    repository.add(assignment, _outbox_event(assignment))
+    return assignment
 
 
 def _assignment(
@@ -57,10 +77,13 @@ def _assignment(
     return assignment
 
 
-def test_add_and_get_by_id_round_trip(repository: SqlAlchemyAssignmentRepository) -> None:
+def test_add_and_get_by_id_round_trip(
+    repository: SqlAlchemyAssignmentRepository, session_factory: sessionmaker[Session]
+) -> None:
     assignment = _assignment()
 
-    repository.add(assignment)
+    outbox_event = _outbox_event(assignment)
+    repository.add(assignment, outbox_event)
     found = repository.get_by_id(assignment.id)
 
     assert found is not None
@@ -68,6 +91,12 @@ def test_add_and_get_by_id_round_trip(repository: SqlAlchemyAssignmentRepository
     assert found.employee_id == assignment.employee_id
     assert found.status == AssignmentStatus.PENDIENTE
     assert found.origin is None
+
+    with session_factory() as session:
+        outbox_row = session.get(OutboxEventModel, outbox_event.id)
+    assert outbox_row is not None
+    assert outbox_row.event_type == "assignment_created_event"
+    assert outbox_row.published is False
 
 
 def test_get_by_id_returns_none_when_missing(repository: SqlAlchemyAssignmentRepository) -> None:
@@ -78,8 +107,8 @@ def test_search_filters_by_employee_and_paginates(
     repository: SqlAlchemyAssignmentRepository,
 ) -> None:
     for i in range(3):
-        repository.add(_assignment(employee_id="emp-1", vehicle_id=f"veh-{i}"))
-    repository.add(_assignment(employee_id="emp-2"))
+        _add(repository, _assignment(employee_id="emp-1", vehicle_id=f"veh-{i}"))
+    _add(repository, _assignment(employee_id="emp-2"))
 
     items, total = repository.search(AssignmentFilters(employee_id="emp-1"), page=1, size=2)
 
@@ -91,9 +120,9 @@ def test_search_filters_by_employee_and_paginates(
 def test_count_by_status_ignores_the_status_filter(
     repository: SqlAlchemyAssignmentRepository,
 ) -> None:
-    repository.add(_assignment(status=AssignmentStatus.PENDIENTE))
-    repository.add(_assignment(status=AssignmentStatus.EN_CURSO))
-    repository.add(_assignment(status=AssignmentStatus.FINALIZADA))
+    _add(repository, _assignment(status=AssignmentStatus.PENDIENTE))
+    _add(repository, _assignment(status=AssignmentStatus.EN_CURSO))
+    _add(repository, _assignment(status=AssignmentStatus.FINALIZADA))
 
     summary = repository.count_by_status(
         AssignmentFilters(statuses=frozenset({AssignmentStatus.PENDIENTE}))
@@ -108,18 +137,22 @@ def test_count_by_status_ignores_the_status_filter(
 def test_busy_vehicle_ids_only_counts_overlapping_active_assignments(
     repository: SqlAlchemyAssignmentRepository,
 ) -> None:
-    repository.add(
-        _assignment(vehicle_id="veh-busy", start=date(2026, 3, 3), end=date(2026, 3, 10))
+    _add(
+        repository,
+        _assignment(vehicle_id="veh-busy", start=date(2026, 3, 3), end=date(2026, 3, 10)),
     )
-    repository.add(
+    _add(
+        repository,
         _assignment(
             vehicle_id="veh-finished",
             status=AssignmentStatus.FINALIZADA,
             start=date(2026, 3, 3),
             end=date(2026, 3, 10),
-        )
+        ),
     )
-    repository.add(_assignment(vehicle_id="veh-free", start=date(2026, 4, 1), end=date(2026, 4, 5)))
+    _add(
+        repository, _assignment(vehicle_id="veh-free", start=date(2026, 4, 1), end=date(2026, 4, 5))
+    )
 
     busy = repository.busy_vehicle_ids(
         ["veh-busy", "veh-finished", "veh-free"], date(2026, 3, 1), date(2026, 3, 5)
