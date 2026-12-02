@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from assignments.adapters.inbound.messaging import SqsEventConsumer
 from assignments.adapters.outbound.http_clients import (
     HttpDriverDirectory,
     HttpVehicleDirectory,
@@ -13,11 +14,13 @@ from assignments.adapters.outbound.http_clients import (
 from assignments.config import Settings
 from assignments.main import (
     _build_driver_directory,
+    _build_event_consumers,
     _build_outbox_publisher,
     _build_token_provider,
     _build_vehicle_directory,
     create_app,
 )
+from tests.unit.application.fakes import FakeAssignmentRepository, FakeVehicleBlockRepository
 
 
 def test_create_app_builds_database_and_cache_checks_when_not_injected() -> None:
@@ -162,3 +165,37 @@ def test_build_outbox_publisher_builds_one_when_topic_arn_is_set() -> None:
 
     assert publisher is not None
     assert publisher.__class__.__name__ == "SnsOutboxPublisher"
+
+
+def test_build_event_consumers_returns_nothing_without_any_queue_url() -> None:
+    settings = Settings(
+        database_url="postgresql://unused",
+        sqs_incident_queue_url=None,
+        sqs_routes_queue_url=None,
+        sqs_vehicles_queue_url=None,
+    )
+
+    with patch("assignments.adapters.inbound.messaging.sqs_event_consumer.boto3"):
+        consumers = _build_event_consumers(
+            settings, FakeAssignmentRepository(), FakeVehicleBlockRepository(), MagicMock()
+        )
+
+    assert consumers == []
+
+
+def test_build_event_consumers_builds_only_the_configured_queues() -> None:
+    settings = Settings(
+        database_url="postgresql://unused",
+        sqs_incident_queue_url="https://sqs.us-east-2.amazonaws.com/123456789012/incident_queue",
+        sqs_routes_queue_url="https://sqs.us-east-2.amazonaws.com/123456789012/routes_queue",
+    )
+
+    with patch("assignments.adapters.inbound.messaging.sqs_event_consumer.boto3"):
+        consumers = _build_event_consumers(
+            settings, FakeAssignmentRepository(), FakeVehicleBlockRepository(), MagicMock()
+        )
+
+    assert len(consumers) == 2
+    assert all(isinstance(consumer, SqsEventConsumer) for consumer in consumers)
+    assert consumers[0]._queue_url == settings.sqs_incident_queue_url
+    assert consumers[1]._queue_url == settings.sqs_routes_queue_url

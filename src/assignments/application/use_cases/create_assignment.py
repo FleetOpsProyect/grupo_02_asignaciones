@@ -8,6 +8,7 @@ from datetime import date
 from assignments.application.ports.assignment_repository import AssignmentRepository
 from assignments.application.ports.event_publisher import AssignmentEventPublisher
 from assignments.application.ports.fleet_directory import DriverDirectoryPort, VehicleDirectoryPort
+from assignments.application.ports.vehicle_block_repository import VehicleBlockRepository
 from assignments.domain.assignment import Assignment
 from assignments.domain.exceptions import InvalidAssignmentRequestError, NoAvailabilityError
 
@@ -36,11 +37,13 @@ class CreateAssignmentUseCase:
         vehicle_directory: VehicleDirectoryPort,
         driver_directory: DriverDirectoryPort,
         event_publisher: AssignmentEventPublisher,
+        vehicle_block_repository: VehicleBlockRepository,
     ) -> None:
         self._repository = repository
         self._vehicle_directory = vehicle_directory
         self._driver_directory = driver_directory
         self._event_publisher = event_publisher
+        self._vehicle_block_repository = vehicle_block_repository
 
     def execute(self, command: CreateAssignmentCommand) -> Assignment:
         if command.end_date <= command.start_date:
@@ -52,6 +55,12 @@ class CreateAssignmentUseCase:
         candidate_vehicle_ids = self._vehicle_directory.find_active(
             command.vehicle_type, command.end_date
         )
+        blocked_vehicle_ids = self._vehicle_block_repository.blocked_ids()
+        candidate_vehicle_ids = [
+            vehicle_id
+            for vehicle_id in candidate_vehicle_ids
+            if vehicle_id not in blocked_vehicle_ids
+        ]
         candidate_driver_ids = self._driver_directory.find_active(command.end_date)
         if not candidate_vehicle_ids or not candidate_driver_ids:
             raise NoAvailabilityError(

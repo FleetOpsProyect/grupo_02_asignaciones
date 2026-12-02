@@ -78,6 +78,20 @@ class Settings(BaseSettings):
         default=5.0, validation_alias="OUTBOX_POLL_INTERVAL_SECONDS"
     )
 
+    # Colas SQS de entrada, una por microservicio publicador. Sin su URL, el
+    # consumidor correspondiente simplemente no arranca (igual que
+    # UnconfiguredDirectory con Vehiculos/Conductores): util para correr
+    # local sin credenciales de AWS, y para activar cada una cuando este
+    # lista del otro lado sin tocar codigo.
+    sqs_incident_queue_url: str | None = Field(
+        default=None, validation_alias="SQS_INCIDENT_QUEUE_URL"
+    )
+    sqs_routes_queue_url: str | None = Field(default=None, validation_alias="SQS_ROUTES_QUEUE_URL")
+    sqs_vehicles_queue_url: str | None = Field(
+        default=None, validation_alias="SQS_VEHICLES_QUEUE_URL"
+    )
+    sqs_poll_wait_seconds: int = Field(default=20, validation_alias="SQS_POLL_WAIT_SECONDS")
+
     # Swagger UI queda deshabilitado por defecto (OWASP A05): no es necesario
     # exponerlo en produccion y reduce la superficie de ataque. Se habilita
     # explicitamente en desarrollo con ENABLE_SWAGGER=true.

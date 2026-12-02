@@ -20,6 +20,7 @@ from assignments.application.ports.assignment_repository import AssignmentFilter
 from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.config import Settings
 from assignments.domain.assignment import Assignment, AssignmentStatus
+from assignments.domain.exceptions import AssignmentNotFoundError
 
 pytestmark = pytest.mark.integration
 
@@ -103,6 +104,13 @@ def test_get_by_id_returns_none_when_missing(repository: SqlAlchemyAssignmentRep
     assert repository.get_by_id(_assignment().id) is None
 
 
+def test_update_raises_when_the_assignment_does_not_exist(
+    repository: SqlAlchemyAssignmentRepository,
+) -> None:
+    with pytest.raises(AssignmentNotFoundError):
+        repository.update(_assignment())
+
+
 def test_search_filters_by_employee_and_paginates(
     repository: SqlAlchemyAssignmentRepository,
 ) -> None:
@@ -132,6 +140,42 @@ def test_count_by_status_ignores_the_status_filter(
     assert summary[AssignmentStatus.EN_CURSO] == 1
     assert summary[AssignmentStatus.FINALIZADA] == 1
     assert summary[AssignmentStatus.INTERRUMPIDA_POR_INCIDENTE] == 0
+
+
+def test_update_persists_a_status_change_and_its_outbox_event(
+    repository: SqlAlchemyAssignmentRepository, session_factory: sessionmaker[Session]
+) -> None:
+    assignment = _add(repository, _assignment())
+    assignment.status = AssignmentStatus.EN_CURSO
+
+    interrupted_event = OutboxEvent(
+        id=uuid.uuid4(),
+        event_type="interrupted_assignment_event",
+        payload={"data": {"assignment_id": str(assignment.id)}},
+    )
+    repository.update(assignment, interrupted_event)
+
+    found = repository.get_by_id(assignment.id)
+    assert found is not None
+    assert found.status == AssignmentStatus.EN_CURSO
+
+    with session_factory() as session:
+        outbox_row = session.get(OutboxEventModel, interrupted_event.id)
+    assert outbox_row is not None
+    assert outbox_row.event_type == "interrupted_assignment_event"
+
+
+def test_update_without_an_outbox_event_only_changes_the_assignment(
+    repository: SqlAlchemyAssignmentRepository,
+) -> None:
+    assignment = _add(repository, _assignment())
+    assignment.status = AssignmentStatus.FINALIZADA
+
+    repository.update(assignment)
+
+    found = repository.get_by_id(assignment.id)
+    assert found is not None
+    assert found.status == AssignmentStatus.FINALIZADA
 
 
 def test_busy_vehicle_ids_only_counts_overlapping_active_assignments(

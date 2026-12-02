@@ -26,6 +26,12 @@ from assignments.adapters.inbound.http.health import HealthCheck
 from assignments.adapters.inbound.http.health import blp as health_blp
 from assignments.adapters.inbound.http.middleware import register_correlation_id
 from assignments.adapters.inbound.http.rate_limit import limiter
+from assignments.adapters.inbound.messaging import (
+    SqsEventConsumer,
+    build_incident_event_handler,
+    build_route_event_handler,
+    build_vehicle_event_handler,
+)
 from assignments.adapters.outbound.auth import CognitoM2MTokenProvider
 from assignments.adapters.outbound.cache import build_cache_health_check, build_redis_client
 from assignments.adapters.outbound.http_clients import (
@@ -39,13 +45,23 @@ from assignments.adapters.outbound.messaging import AssignmentEventFactory, SnsO
 from assignments.adapters.outbound.persistence import (
     SqlAlchemyAssignmentRepository,
     SqlAlchemyOutboxRepository,
+    SqlAlchemyVehicleBlockRepository,
     build_engine,
     build_session_factory,
 )
 from assignments.adapters.outbound.persistence.health import build_database_health_check
+from assignments.application.ports.assignment_repository import AssignmentRepository
 from assignments.application.ports.fleet_directory import DriverDirectoryPort, VehicleDirectoryPort
+from assignments.application.ports.vehicle_block_repository import VehicleBlockRepository
 from assignments.application.use_cases.create_assignment import CreateAssignmentUseCase
 from assignments.application.use_cases.get_assignment import GetAssignmentUseCase
+from assignments.application.use_cases.handle_incident_event import (
+    HandleSevereIncidentEventUseCase,
+)
+from assignments.application.use_cases.handle_route_event import HandleRouteEventUseCase
+from assignments.application.use_cases.handle_vehicle_status_event import (
+    HandleVehicleStatusChangedEventUseCase,
+)
 from assignments.application.use_cases.list_assignments import ListAssignmentsUseCase
 from assignments.config import Settings, get_settings
 from assignments.logging_setup import configure_logging
@@ -90,10 +106,11 @@ def create_app(
     repository = SqlAlchemyAssignmentRepository(session_factory)
     vehicle_directory = _build_vehicle_directory(settings)
     driver_directory = _build_driver_directory(settings)
+    vehicle_block_repository = SqlAlchemyVehicleBlockRepository(session_factory)
     event_publisher = AssignmentEventFactory()
 
     app.config["CREATE_ASSIGNMENT_USE_CASE"] = CreateAssignmentUseCase(
-        repository, vehicle_directory, driver_directory, event_publisher
+        repository, vehicle_directory, driver_directory, event_publisher, vehicle_block_repository
     )
     app.config["GET_ASSIGNMENT_USE_CASE"] = GetAssignmentUseCase(repository)
     app.config["LIST_ASSIGNMENTS_USE_CASE"] = ListAssignmentsUseCase(repository)
@@ -102,6 +119,13 @@ def create_app(
     if outbox_publisher is not None:
         outbox_publisher.start()
     app.config["OUTBOX_PUBLISHER"] = outbox_publisher
+
+    event_consumers = _build_event_consumers(
+        settings, repository, vehicle_block_repository, event_publisher
+    )
+    for consumer in event_consumers:
+        consumer.start()
+    app.config["EVENT_CONSUMERS"] = event_consumers
 
     register_correlation_id(app)
 
@@ -193,3 +217,55 @@ def _build_driver_directory(settings: Settings) -> DriverDirectoryPort:
         settings.http_timeout_ms / 1000,
         token_provider=_build_token_provider(settings),
     )
+
+
+def _build_event_consumers(
+    settings: Settings,
+    repository: AssignmentRepository,
+    vehicle_block_repository: VehicleBlockRepository,
+    event_publisher: AssignmentEventFactory,
+) -> list[SqsEventConsumer]:
+    """Construye un consumidor de fondo por cada cola SQS configurada.
+
+    Sin la URL de una cola, su consumidor correspondiente simplemente no se
+    crea (igual que UnconfiguredDirectory con Vehiculos/Conductores): asi se
+    puede activar cada evento (Incidentes, Telemetria, Vehiculos) por separado,
+    a medida que el otro equipo confirme su suscripcion SNS->SQS, sin tocar
+    codigo.
+    """
+    consumers: list[SqsEventConsumer] = []
+
+    if settings.sqs_incident_queue_url:
+        incident_use_case = HandleSevereIncidentEventUseCase(repository, event_publisher)
+        consumers.append(
+            SqsEventConsumer(
+                settings.sqs_incident_queue_url,
+                settings.aws_region,
+                build_incident_event_handler(incident_use_case),
+                poll_wait_seconds=settings.sqs_poll_wait_seconds,
+            )
+        )
+
+    if settings.sqs_routes_queue_url:
+        route_use_case = HandleRouteEventUseCase(repository)
+        consumers.append(
+            SqsEventConsumer(
+                settings.sqs_routes_queue_url,
+                settings.aws_region,
+                build_route_event_handler(route_use_case),
+                poll_wait_seconds=settings.sqs_poll_wait_seconds,
+            )
+        )
+
+    if settings.sqs_vehicles_queue_url:
+        vehicle_use_case = HandleVehicleStatusChangedEventUseCase(vehicle_block_repository)
+        consumers.append(
+            SqsEventConsumer(
+                settings.sqs_vehicles_queue_url,
+                settings.aws_region,
+                build_vehicle_event_handler(vehicle_use_case),
+                poll_wait_seconds=settings.sqs_poll_wait_seconds,
+            )
+        )
+
+    return consumers
