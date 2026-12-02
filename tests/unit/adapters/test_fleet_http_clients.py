@@ -59,8 +59,61 @@ def test_vehicle_directory_extracts_ids_from_a_successful_response(
         "status": "ACTIVE",
         "type": "PICKUP_TRUCK",
         "valid_until": "2026-03-01",
+        "size": "100",
+        "page": "0",
     }
     assert captured["headers"] == {}
+
+
+def test_vehicle_directory_follows_pagination_until_a_short_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pages = [
+        {"content": [{"id": f"veh-{i}"} for i in range(100)]},
+        {"content": [{"id": f"veh-{i}"} for i in range(100, 150)]},
+    ]
+    requested_pages: list[str] = []
+
+    def fake_get(
+        url: str, params: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _FakeResponse:
+        requested_pages.append(params["page"])
+        return _FakeResponse(pages[int(params["page"])])
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpVehicleDirectory("http://vehiculos.local", timeout_seconds=1.0)
+
+    ids = directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
+
+    assert requested_pages == ["0", "1"]
+    assert len(ids) == 150
+    assert ids[0] == "veh-0"
+    assert ids[-1] == "veh-149"
+
+
+def test_vehicle_directory_sends_an_api_key_header_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_get(
+        url: str, params: dict[str, str], headers: dict[str, str], timeout: float
+    ) -> _FakeResponse:
+        captured["headers"] = headers
+        return _FakeResponse({"content": []})
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpVehicleDirectory(
+        "http://3.128.89.205:8085",
+        timeout_seconds=1.0,
+        api_key="fake-api-key-123",
+    )
+
+    directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
+
+    assert captured["headers"] == {
+        "X-Api-Key": "fake-api-key-123"
+    }
 
 
 def test_driver_directory_extracts_ids_from_a_successful_response(

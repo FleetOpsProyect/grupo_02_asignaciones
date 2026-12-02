@@ -167,6 +167,15 @@ def _build_outbox_publisher(
 def _build_vehicle_directory(settings: Settings) -> VehicleDirectoryPort:
     if settings.use_mock_vehicles:
         return StubVehicleDirectory()
+    # VEHICLES_BASE_URL (IP:puerto directa de Vehiculos) tiene prioridad
+    # sobre el API Gateway. La llamada directa se autentica con X-Api-Key,
+    # no con el token de Cognito que exige el Gateway.
+    if settings.vehicles_base_url:
+        return HttpVehicleDirectory(
+            settings.vehicles_base_url,
+            settings.http_timeout_ms / 1000,
+            api_key=settings.vehicles_api_key,
+        )
     if not settings.api_gate_way_url:
         return UnconfiguredDirectory("Vehiculos")
     return HttpVehicleDirectory(

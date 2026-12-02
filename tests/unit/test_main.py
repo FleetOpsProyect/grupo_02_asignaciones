@@ -84,6 +84,23 @@ def test_directory_builders_mock_only_vehicles_when_enabled() -> None:
     assert isinstance(_build_driver_directory(unconfigured), UnconfiguredDirectory)
 
 
+def test_vehicle_directory_prefers_the_direct_vehicles_base_url() -> None:
+    settings = Settings(
+        database_url="postgresql://unused",
+        api_gate_way_url="https://gw.example.com",
+        vehicles_base_url="http://3.128.89.205:8085",
+        vehicles_api_key="fake-api-key-123",
+        use_mock_vehicles=False,
+    )
+
+    vehicle_directory = _build_vehicle_directory(settings)
+
+    assert isinstance(vehicle_directory, HttpVehicleDirectory)
+    assert vehicle_directory._base_url == "http://3.128.89.205:8085"
+    assert vehicle_directory._api_key == "fake-api-key-123"
+    assert vehicle_directory._token_provider is None
+
+
 def test_build_token_provider_returns_none_without_full_cognito_credentials() -> None:
     assert _build_token_provider(Settings(database_url="postgresql://unused")) is None
 
