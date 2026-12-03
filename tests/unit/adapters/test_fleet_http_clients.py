@@ -111,9 +111,7 @@ def test_vehicle_directory_sends_an_api_key_header_when_configured(
 
     directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
 
-    assert captured["headers"] == {
-        "X-Api-Key": "fake-api-key-123"
-    }
+    assert captured["headers"] == {"X-Api-Key": "fake-api-key-123"}
 
 
 def test_driver_directory_extracts_ids_from_a_successful_response(
