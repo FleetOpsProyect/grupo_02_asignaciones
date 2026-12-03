@@ -14,7 +14,12 @@ from assignments.main import create_app
 @pytest.mark.integration
 def test_ready_returns_200_against_a_real_database() -> None:
     with PostgresContainer("postgres:16-alpine", driver="psycopg") as postgres:
-        settings = Settings(database_url=postgres.get_connection_url())
+        settings = Settings(
+            database_url=postgres.get_connection_url(),
+            sqs_incident_queue_url=None,
+            sqs_routes_queue_url=None,
+            sqs_vehicles_queue_url=None,
+        )
         engine = build_engine(settings)
         app = create_app(settings=settings, readiness_checks=[build_database_health_check(engine)])
         client = app.test_client()
@@ -30,6 +35,9 @@ def test_ready_returns_503_when_database_is_unreachable() -> None:
     settings = Settings(
         database_url="postgresql+psycopg://user:pass@localhost:1/doesnotexist",
         database_pool_timeout_seconds=1,
+        sqs_incident_queue_url=None,
+        sqs_routes_queue_url=None,
+        sqs_vehicles_queue_url=None,
     )
     engine = build_engine(settings)
     app = create_app(settings=settings, readiness_checks=[build_database_health_check(engine)])

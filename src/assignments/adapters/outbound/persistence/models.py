@@ -46,3 +46,17 @@ class OutboxEventModel(Base):
     published: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class BlockedVehicleModel(Base):
+    """Fila de `blocked_vehicles`: vehiculos que Vehiculos marco no asignables
+    (is_assignable=false en vehicle_status_changed_event).
+
+    Su sola presencia aqui es la marca de bloqueo; se borra al volver a ser
+    asignable (no se guarda historial de bloqueos).
+    """
+
+    __tablename__ = "blocked_vehicles"
+
+    vehicle_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    blocked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -34,6 +34,15 @@ class AssignmentRepository(Protocol):
         """Guarda una asignacion nueva junto con su evento de outbox, en una sola transaccion."""
         ...
 
+    def update(self, assignment: Assignment, outbox_event: OutboxEvent | None = None) -> None:
+        """Persiste un cambio de estado de una asignacion existente.
+
+        `outbox_event` es opcional y, si se pasa, se guarda en la misma
+        transaccion (p. ej. interrupted_assignment_event junto con el cambio
+        a INTERRUMPIDA_POR_INCIDENTE).
+        """
+        ...
+
     def get_by_id(self, assignment_id: uuid.UUID) -> Assignment | None:
         """Busca una asignacion por id; None si no existe."""
         ...

@@ -13,7 +13,7 @@ Asignaciones es la única autoridad sobre la relación vehículo-conductor. Reci
 | Arquitectura | Hexagonal (puertos y adaptadores) |
 | Base de datos | PostgreSQL |
 | Caché | Redis |
-| Mensajería | Broker de eventos (Kafka o RabbitMQ, por definir entre los equipos) |
+| Mensajería | AWS SNS (publicación, patrón Transactional Outbox) y SQS (consumo) |
 | Calidad | ruff, mypy, pytest + pytest-cov, SonarCloud |
 | Contenedores | Docker |
 | CI | GitHub Actions |
@@ -245,7 +245,11 @@ La configuración se lee de variables de entorno o de un archivo `.env`, que nun
 | Variable | Descripción |
 |---|---|
 | `DATABASE_URL` | Conexión a PostgreSQL |
-| `REDIS_URL` | Conexión a Redis |
-| `BROKER_URL` | Conexión al broker de eventos |
-| `VEHICULOS_URL`, `CONDUCTORES_URL` | URL base de los servicios consumidos |
+| `REDIS_URL` | Conexión a Redis (opcional) |
+| `API_GATE_WAY_URL` | URL del API Gateway para consultar Conductores (y Vehículos si `VEHICLES_BASE_URL` no está seteada) |
+| `VEHICLES_BASE_URL`, `VEHICLES_API_KEY` | IP:puerto directa de Vehículos y su `X-Api-Key` (alternativa al Gateway) |
+| `USE_MOCK_VEHICLES` | `true` usa vehículos de ejemplo (`veh-1..3`) en vez de consultar Vehículos de verdad |
 | `HTTP_TIMEOUT_MS` | Timeout de las llamadas a otros servicios |
+| `COGNITO_IDP_URL`, `COGNITO_CLIENT_ID`, `COGNITO_USERNAME`, `COGNITO_PASSWORD` | Credenciales para obtener el token Bearer que exige el API Gateway |
+| `AWS_REGION`, `SNS_TOPIC_ARN` | Tópico SNS propio donde se publican `assignment_created_event` e `interrupted_assignment_event` (patrón Transactional Outbox) |
+| `SQS_INCIDENT_QUEUE_URL`, `SQS_ROUTES_QUEUE_URL`, `SQS_VEHICLES_QUEUE_URL` | Colas SQS de entrada para `severe_incident_reported_event`, `route_started_event`/`route_completed_event` y `vehicle_status_changed_event`; sin la URL, el consumidor correspondiente no arranca |

@@ -36,11 +36,19 @@ class Settings(BaseSettings):
     # de FleetOps). None mientras no se conecten con un ambiente real: en ese
     # caso, crear una asignacion siempre falla con 503 (servicio no disponible).
     api_gate_way_url: str | None = Field(default=None, validation_alias="API_GATE_WAY_URL")
-    # vehiculos_url: str | None = Field(default=None, validation_alias="VEHICULOS_URL")
-    # conductores_url: str | None = Field(default=None, validation_alias="CONDUCTORES_URL")
+    # URL directa (IP:puerto) del servicio de Vehiculos, sin pasar por el API
+    # Gateway: asi lo definio el equipo de Vehiculos para las llamadas entre
+    # microservicios (el Gateway queda solo para el cliente externo). Si se
+    # deja vacio, se usa API_GATE_WAY_URL como fallback.
+    vehicles_base_url: str | None = Field(default=None, validation_alias="VEHICLES_BASE_URL")
+    # Llave que exige Vehiculos (header X-Api-Key) para las llamadas directas
+    # a VEHICLES_BASE_URL. No aplica cuando se consulta via API Gateway (ahi
+    # se usa el token de Cognito, no esta llave).
+    vehicles_api_key: str | None = Field(default=None, validation_alias="VEHICLES_API_KEY")
     http_timeout_ms: int = Field(default=3000, validation_alias="HTTP_TIMEOUT_MS")
-    # Temporalmente en True para usar IDs de ejemplo en Vehiculos mientras
-    # /vehicles no este en el API Gateway. Poner en False al conectarlo.
+    # Temporalmente en True para usar IDs de ejemplo en Vehiculos. Vehiculos
+    # ya tiene /vehicles real (ver VEHICLES_BASE_URL); poner en False cuando
+    # se conecte en cada ambiente (local/EC2).
     use_mock_vehicles: bool = Field(default=True, validation_alias="USE_MOCK_VEHICLES")
 
     # Credenciales para autenticar contra Cognito (USER_PASSWORD_AUTH) y
@@ -69,6 +77,20 @@ class Settings(BaseSettings):
     outbox_poll_interval_seconds: float = Field(
         default=5.0, validation_alias="OUTBOX_POLL_INTERVAL_SECONDS"
     )
+
+    # Colas SQS de entrada, una por microservicio publicador. Sin su URL, el
+    # consumidor correspondiente simplemente no arranca (igual que
+    # UnconfiguredDirectory con Vehiculos/Conductores): util para correr
+    # local sin credenciales de AWS, y para activar cada una cuando este
+    # lista del otro lado sin tocar codigo.
+    sqs_incident_queue_url: str | None = Field(
+        default=None, validation_alias="SQS_INCIDENT_QUEUE_URL"
+    )
+    sqs_routes_queue_url: str | None = Field(default=None, validation_alias="SQS_ROUTES_QUEUE_URL")
+    sqs_vehicles_queue_url: str | None = Field(
+        default=None, validation_alias="SQS_VEHICLES_QUEUE_URL"
+    )
+    sqs_poll_wait_seconds: int = Field(default=20, validation_alias="SQS_POLL_WAIT_SECONDS")
 
     # Swagger UI queda deshabilitado por defecto (OWASP A05): no es necesario
     # exponerlo en produccion y reduce la superficie de ataque. Se habilita

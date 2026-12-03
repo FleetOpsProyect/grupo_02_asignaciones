@@ -27,12 +27,15 @@ def fetch_json_list(
     params: dict[str, str],
     timeout_seconds: float,
     token_provider: TokenProvider | None = None,
+    extra_headers: dict[str, str] | None = None,
 ) -> list[dict[str, object]]:
     """Hace un GET y extrae la lista de objetos desde la clave `"content"`.
 
     Si se pasa `token_provider`, el token que entrega se manda como header
     `Authorization: Bearer <token>` (requerido por el authorizer de Cognito
-    que protege el API Gateway). Traduce cualquier falla de red, timeout,
+    que protege el API Gateway). `extra_headers` se agrega tal cual (por
+    ejemplo `X-Api-Key`, para servicios que exigen llave propia en vez de, o
+    ademas de, el Bearer token). Traduce cualquier falla de red, timeout,
     respuesta no-2xx o formato JSON inesperado a ExternalServiceUnavailableError,
     que la capa de aplicacion mapea a 503; lo mismo pasa si falla la obtencion
     del propio token.
@@ -40,6 +43,8 @@ def fetch_json_list(
     headers: dict[str, str] = {}
     if token_provider is not None:
         headers["Authorization"] = f"Bearer {token_provider.get_token()}"
+    if extra_headers:
+        headers.update(extra_headers)
 
     try:
         response = requests.get(url, params=params, headers=headers, timeout=timeout_seconds)
