@@ -23,6 +23,7 @@ from tests.unit.application.fakes import (
     FakeAssignmentRepository,
     FakeDriverDirectory,
     FakeEventPublisher,
+    FakeVehicleBlockRepository,
     FakeVehicleDirectory,
 )
 from tests.unit.fakes import FakeHealthCheck
@@ -56,6 +57,7 @@ def build_client(
                 unavailable=drivers_unavailable,
             ),
             event_publisher=FakeEventPublisher(),
+            vehicle_block_repository=FakeVehicleBlockRepository(),
         )
         app.config["GET_ASSIGNMENT_USE_CASE"] = GetAssignmentUseCase(repository)
         app.config["LIST_ASSIGNMENTS_USE_CASE"] = ListAssignmentsUseCase(repository)

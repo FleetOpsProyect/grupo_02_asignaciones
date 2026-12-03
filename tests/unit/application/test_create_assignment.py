@@ -17,6 +17,7 @@ from tests.unit.application.fakes import (
     FakeAssignmentRepository,
     FakeDriverDirectory,
     FakeEventPublisher,
+    FakeVehicleBlockRepository,
     FakeVehicleDirectory,
 )
 
@@ -33,6 +34,7 @@ def _build_use_case(
     vehicle_directory: FakeVehicleDirectory | None = None,
     driver_directory: FakeDriverDirectory | None = None,
     event_publisher: FakeEventPublisher | None = None,
+    vehicle_block_repository: FakeVehicleBlockRepository | None = None,
 ) -> tuple[CreateAssignmentUseCase, FakeEventPublisher]:
     publisher = event_publisher or FakeEventPublisher()
     use_case = CreateAssignmentUseCase(
@@ -40,6 +42,7 @@ def _build_use_case(
         vehicle_directory=vehicle_directory or FakeVehicleDirectory(["veh-1"]),
         driver_directory=driver_directory or FakeDriverDirectory(["drv-1"]),
         event_publisher=publisher,
+        vehicle_block_repository=vehicle_block_repository or FakeVehicleBlockRepository(),
     )
     return use_case, publisher
 
@@ -135,4 +138,25 @@ def test_propagates_external_service_unavailable_from_vehicle_directory() -> Non
     use_case, _ = _build_use_case(vehicle_directory=FakeVehicleDirectory(unavailable=True))
 
     with pytest.raises(ExternalServiceUnavailableError):
+        use_case.execute(_COMMAND)
+
+
+def test_excludes_blocked_vehicles_from_candidates() -> None:
+    use_case, _ = _build_use_case(
+        vehicle_directory=FakeVehicleDirectory(["veh-1", "veh-2"]),
+        vehicle_block_repository=FakeVehicleBlockRepository({"veh-1"}),
+    )
+
+    assignment = use_case.execute(_COMMAND)
+
+    assert assignment.vehicle_id == "veh-2"
+
+
+def test_raises_no_availability_when_every_candidate_is_blocked() -> None:
+    use_case, _ = _build_use_case(
+        vehicle_directory=FakeVehicleDirectory(["veh-1", "veh-2"]),
+        vehicle_block_repository=FakeVehicleBlockRepository({"veh-1", "veh-2"}),
+    )
+
+    with pytest.raises(NoAvailabilityError):
         use_case.execute(_COMMAND)

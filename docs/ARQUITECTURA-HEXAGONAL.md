@@ -168,22 +168,28 @@ tipados como los puertos (`AssignmentRepository`, `VehicleDirectoryPort`,
 
 ## 6. Qué falta por integrar con otros microservicios
 
-Todo esto está "planteado" (el puerto y, donde se pudo, el adapter ya
-existen) pero no se puede terminar porque depende de informacion o
-decisiones que aun no estan en manos del Grupo 02.
+El broker ya se decidio (SNS/SQS) y la publicacion/consumo de eventos ya
+estan implementados:
+
+- **Salida**: `assignment_created_event` e `interrupted_assignment_event`,
+  con el patron Transactional Outbox (`adapters/outbound/messaging/`).
+- **Entrada**: `adapters/inbound/messaging/` ya no esta vacio. Un
+  `SqsEventConsumer` por cola (incidentes, rutas, vehiculos) hace polling y
+  despacha a los casos de uso `HandleSevereIncidentEventUseCase`,
+  `HandleRouteEventUseCase` y `HandleVehicleStatusChangedEventUseCase`, que
+  llaman a `assignment.interrupt()/start()/finish()` — los mismos metodos de
+  transicion que ya existian en `domain/assignment.py`. Se cablean en
+  `main.py` (`_build_event_consumers`) solo si la URL de la cola
+  correspondiente esta configurada (`SQS_INCIDENT_QUEUE_URL`,
+  `SQS_ROUTES_QUEUE_URL`, `SQS_VEHICLES_QUEUE_URL`).
+
+Lo que sigue pendiente:
 
 | Falta | Por qué no está | Dónde iría |
 |---|---|---|
-| **Contrato real de `GET /vehiculos` y `GET /conductores`** | Los equipos de Vehículos y Conductores todavía no publicaron la forma exacta de su respuesta JSON (nombres de campos, paginación). `HttpVehicleDirectory`/`HttpDriverDirectory` asumen un arreglo de objetos con campo `id` (ver nota en el código) | Ajustar `extract_ids()` en `adapters/outbound/http_clients/_shared.py`. El puerto (`VehicleDirectoryPort`/`DriverDirectoryPort` en `application/ports/fleet_directory.py`) y el caso de uso **no cambian** |
-| **Broker de eventos real (Kafka o RabbitMQ)** | Los equipos de FleetOps todavía no decidieron cuál broker usar entre todos los microservicios | Un adapter nuevo en `adapters/outbound/messaging/` que implemente el puerto `AssignmentEventPublisher` (igual que `LoggingAssignmentEventPublisher`, pero publicando de verdad). Se cablea en `main.py` en vez del publicador de log; `application/` no cambia |
-| **Consumidor de `RutaIniciadaEvent`** (`PENDIENTE` → `EN_CURSO`) | Depende del broker (arriba) y de que Telemetría y Rutas ya esté publicando ese evento | Un adapter nuevo en `adapters/inbound/messaging/` (hoy vacío) que reciba el evento, busque la asignación (`repository.get_by_id`) y llame a `assignment.start()` — ese método **ya existe** en `domain/assignment.py`, solo falta quién lo dispare |
-| **Consumidor de `RutaFinalizadaEvent`** (`EN_CURSO` → `FINALIZADA`) | Igual que el anterior | Igual que el anterior, pero llamando a `assignment.finish()` (también ya existe en el dominio) |
-| **Consumidor del evento de incidente** (`EN_CURSO` → `INTERRUMPIDA_POR_INCIDENTE`) | Depende del broker y de que Incidentes publique ese evento | Igual que los anteriores, llamando a `assignment.interrupt()` (también ya existe) |
+| **Cola SQS de `vehicle_status_changed_event`** | Vehiculos (G7) todavia no tiene cola+DLQ creada ni suscripcion de ese lado (a diferencia de Incidentes y Telemetria, que ya estan conectadas) | Crear la cola/DLQ en AWS y pedirle a Vehiculos que suscriba su tópico; en código, solo falta setear `SQS_VEHICLES_QUEUE_URL` |
+| **Reasignación automática tras un incidente** | `HandleSevereIncidentEventUseCase` hoy siempre publica `interrupted_assignment_event` con `reassignment_result=MANUAL_REQUIRED`: no intenta buscar un vehiculo/conductor de reemplazo. Las reglas de negocio para esa reasignación automática (`AUTOMATIC_SUCCESSFUL`/`AUTOMATIC_FAILED`) no se han definido con el equipo | Ampliar `HandleSevereIncidentEventUseCase` para reusar la logica de busqueda de disponibilidad de `CreateAssignmentUseCase` |
+| **`employee_email` en `interrupted_assignment_event`** | El catálogo de eventos pide este campo, pero no existe un directorio de empleados conectado (no hay cliente HTTP para eso) | Se manda `null` por ahora (ver comentario en `event_publisher.py`); cuando exista ese directorio, agregar el cliente y completarlo |
+| **Contrato real de `GET /vehiculos` y `GET /conductores`** | Ya resuelto para Vehiculos (API Gateway, ver `HttpVehicleDirectory`); Conductores sigue con `503` intermitente del lado de su servicio, no de este código | N/A, monitorear con Conductores (G9) |
 | **`PUT /asignaciones/{id}/reasignar`** | Fuera del alcance acordado para este trabajo (se decidió explícitamente no incluirlo) | Un endpoint nuevo en `adapters/inbound/http/assignments.py` + un caso de uso `ReassignAssignmentUseCase` nuevo + el evento `modified_assignment_event` en el publicador |
 | **Autenticación/autorización por rol** | Todavía no hay forma de validar un token ni de confiar en headers de un gateway (se decidió explícitamente no implementarlo aún) | Un middleware nuevo en `adapters/inbound/http/`, parecido a `middleware.py`, que llene algo como `g.current_user` antes de que el resource lo use |
-
-En todos los casos la idea es la misma: **el dominio y los casos de uso ya
-están listos para esas funcionalidades** (los métodos de transición de
-estado existen, los puertos existen); lo único que falta es el adapter
-concreto del lado que depende de otro equipo o de una decisión conjunta
-todavía no tomada.

@@ -25,6 +25,14 @@ class FakeAssignmentRepository:
         if outbox_event is not None:
             self.outbox_events.append(outbox_event)
 
+    def update(self, assignment: Assignment, outbox_event: OutboxEvent | None = None) -> None:
+        for index, existing in enumerate(self._assignments):
+            if existing.id == assignment.id:
+                self._assignments[index] = assignment
+                break
+        if outbox_event is not None:
+            self.outbox_events.append(outbox_event)
+
     def get_by_id(self, assignment_id: uuid.UUID) -> Assignment | None:
         return next((a for a in self._assignments if a.id == assignment_id), None)
 
@@ -121,6 +129,7 @@ class FakeEventPublisher:
 
     def __init__(self) -> None:
         self.published: list[Assignment] = []
+        self.interrupted: list[Assignment] = []
 
     def assignment_created(self, assignment: Assignment) -> OutboxEvent:
         self.published.append(assignment)
@@ -129,3 +138,42 @@ class FakeEventPublisher:
             event_type="assignment_created_event",
             payload={"data": {"assignment_id": str(assignment.id)}},
         )
+
+    def interrupted_assignment(
+        self,
+        assignment: Assignment,
+        *,
+        incident_id: str,
+        reassignment_result: str,
+        new_assignment_id: str | None = None,
+        correlation_id: str | None = None,
+    ) -> OutboxEvent:
+        self.interrupted.append(assignment)
+        return OutboxEvent(
+            id=uuid.uuid4(),
+            event_type="interrupted_assignment_event",
+            payload={
+                "data": {
+                    "assignment_id": str(assignment.id),
+                    "incident_id": incident_id,
+                    "reassignment_result": reassignment_result,
+                    "new_assignment_id": new_assignment_id,
+                }
+            },
+        )
+
+
+class FakeVehicleBlockRepository:
+    """Doble del puerto VehicleBlockRepository."""
+
+    def __init__(self, blocked: set[str] | None = None) -> None:
+        self._blocked: set[str] = set(blocked or ())
+
+    def block(self, vehicle_id: str) -> None:
+        self._blocked.add(vehicle_id)
+
+    def unblock(self, vehicle_id: str) -> None:
+        self._blocked.discard(vehicle_id)
+
+    def blocked_ids(self) -> set[str]:
+        return set(self._blocked)

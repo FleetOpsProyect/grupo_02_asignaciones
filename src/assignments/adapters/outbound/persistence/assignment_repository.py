@@ -13,6 +13,7 @@ from assignments.adapters.outbound.persistence.models import AssignmentModel, Ou
 from assignments.application.ports.assignment_repository import AssignmentFilters
 from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.domain.assignment import Assignment, AssignmentStatus
+from assignments.domain.exceptions import AssignmentNotFoundError
 
 _ACTIVE_STATUS_VALUES = [AssignmentStatus.PENDIENTE.value, AssignmentStatus.EN_CURSO.value]
 
@@ -33,6 +34,18 @@ class SqlAlchemyAssignmentRepository:
         with self._session_factory() as session:
             model = session.get(AssignmentModel, assignment_id)
             return _to_entity(model) if model is not None else None
+
+    def update(self, assignment: Assignment, outbox_event: OutboxEvent | None = None) -> None:
+        with self._session_factory() as session:
+            model = session.get(AssignmentModel, assignment.id)
+            if model is None:
+                raise AssignmentNotFoundError(f"No existe la asignacion {assignment.id}")
+            model.status = assignment.status.value
+            model.origin = assignment.origin
+            model.destination = assignment.destination
+            if outbox_event is not None:
+                session.add(_to_outbox_model(outbox_event))
+            session.commit()
 
     def search(
         self, filters: AssignmentFilters, page: int, size: int

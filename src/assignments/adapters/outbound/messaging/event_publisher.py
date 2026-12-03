@@ -8,7 +8,7 @@ de FleetOps. La publicacion real a SNS la hace el proceso de fondo
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from assignments.application.ports.event_publisher import OutboxEvent
 from assignments.correlation import generate_correlation_id, get_correlation_id
@@ -43,6 +43,39 @@ class AssignmentEventFactory:
                 "expected_end_date": assignment.end_date.isoformat(),
                 "origin": assignment.origin,
                 "destination": assignment.destination,
+            },
+        }
+        return OutboxEvent(id=event_id, event_type=event_type, payload=payload)
+
+    def interrupted_assignment(
+        self,
+        assignment: Assignment,
+        *,
+        incident_id: str,
+        reassignment_result: str,
+        new_assignment_id: str | None = None,
+        correlation_id: str | None = None,
+    ) -> OutboxEvent:
+        event_id = uuid.uuid4()
+        event_type = "interrupted_assignment_event"
+        payload = {
+            "event_id": str(event_id),
+            "event_type": event_type,
+            "occurred_at": datetime.now(_COLOMBIA_TZ).isoformat(),
+            "source": _SOURCE,
+            "correlation_id": correlation_id or get_correlation_id() or generate_correlation_id(),
+            "data": {
+                "assignment_id": str(assignment.id),
+                "vehicle_id": assignment.vehicle_id,
+                "driver_id": assignment.driver_id,
+                "employee_id": assignment.employee_id,
+                # employee_email lo pide el catalogo pero no tenemos un
+                # directorio de empleados conectado (no existe ese cliente
+                # HTTP hoy): se manda null hasta que se resuelva con el equipo.
+                "employee_email": None,
+                "incident_id": incident_id,
+                "reassignment_result": reassignment_result,
+                "new_assignment_id": new_assignment_id,
             },
         }
         return OutboxEvent(id=event_id, event_type=event_type, payload=payload)
