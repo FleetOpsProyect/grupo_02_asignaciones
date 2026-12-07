@@ -19,6 +19,7 @@ from flask_smorest import Api
 from flask_talisman import Talisman
 from prometheus_flask_exporter import PrometheusMetrics
 from sqlalchemy.orm import Session, sessionmaker
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from assignments.adapters.inbound.http.assignments import blp as assignments_blp
 from assignments.adapters.inbound.http.errors import register_error_handlers
@@ -83,6 +84,16 @@ def create_app(
 
     # API REST stateless basada en tokens Bearer (no usa cookies ni sesiones de navegador)
     app = Flask(__name__)  # nosonar: S4502
+
+    # Nginx (reverse proxy HTTPS delante del contenedor) hace que Flask solo
+    # vea su IP local como remitente de cada request. Sin este middleware, el
+    # rate limiter (ver rate_limit.py) y los logs tomarian 127.0.0.1 para todo
+    # el trafico real. x_for/x_proto/x_host=1 porque solo confiamos un salto
+    # de proxy (el propio nginx de esta misma instancia).
+    app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+        app.wsgi_app, x_for=1, x_proto=1, x_host=1
+    )
+
     app.config["SERVICE_NAME"] = settings.app_name
     app.config["API_TITLE"] = settings.app_name
     app.config["API_VERSION"] = "v1"
