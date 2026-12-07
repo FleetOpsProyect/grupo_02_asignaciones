@@ -3,7 +3,9 @@ services:
     image: ${DOCKERHUB_USERNAME}/ms-asignaciones:latest
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      # Solo localhost: nginx (fuera de Docker, en el host) es el unico punto
+      # de entrada publico, vía HTTPS. Ver guia de proxy inverso del curso.
+      - "127.0.0.1:8000:8000"
     env_file:
       - .env
     depends_on:
