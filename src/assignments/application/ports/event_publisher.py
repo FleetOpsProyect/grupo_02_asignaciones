@@ -46,11 +46,14 @@ class AssignmentEventPublisher(Protocol):
         reassignment_result: str,
         new_assignment_id: str | None = None,
         correlation_id: str | None = None,
+        employee_email: str | None = None,
     ) -> OutboxEvent:
         """Arma `interrupted_assignment_event` para guardarlo junto con el cambio de estado.
 
         `reassignment_result` es uno de MANUAL_REQUIRED | AUTOMATIC_SUCCESSFUL |
         AUTOMATIC_FAILED. Hoy solo se usa MANUAL_REQUIRED: la reasignacion
-        automatica queda pendiente de diseno con el equipo.
+        automatica queda pendiente de diseno con el equipo. `employee_email`
+        es el mejor dato disponible (email del conductor via Conductores, no
+        hay directorio de empleados): None si no se pudo obtener.
         """
         ...

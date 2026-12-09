@@ -89,6 +89,22 @@ def test_interrupted_assignment_builds_the_standard_envelope() -> None:
     }
 
 
+def test_interrupted_assignment_includes_the_employee_email_when_given() -> None:
+    assignment = _assignment()
+    assignment.start()
+    assignment.interrupt()
+    factory = AssignmentEventFactory()
+
+    event = factory.interrupted_assignment(
+        assignment,
+        incident_id="inc-1",
+        reassignment_result="MANUAL_REQUIRED",
+        employee_email="drv-1@conductores.local",
+    )
+
+    assert event.payload["data"]["employee_email"] == "drv-1@conductores.local"
+
+
 def test_interrupted_assignment_falls_back_to_the_request_correlation_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

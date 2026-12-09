@@ -15,8 +15,10 @@ import logging
 import uuid
 from dataclasses import dataclass
 
+from assignments.application.errors import ExternalServiceUnavailableError
 from assignments.application.ports.assignment_repository import AssignmentRepository
 from assignments.application.ports.event_publisher import AssignmentEventPublisher
+from assignments.application.ports.fleet_directory import DriverDirectoryPort
 from assignments.domain.exceptions import InvalidTransitionError
 
 logger = logging.getLogger(__name__)
@@ -40,9 +42,11 @@ class HandleSevereIncidentEventUseCase:
         self,
         repository: AssignmentRepository,
         event_publisher: AssignmentEventPublisher,
+        driver_directory: DriverDirectoryPort,
     ) -> None:
         self._repository = repository
         self._event_publisher = event_publisher
+        self._driver_directory = driver_directory
 
     def execute(self, event: SevereIncidentReportedEvent) -> None:
         assignment = self._repository.get_by_id(event.assignment_id)
@@ -71,5 +75,22 @@ class HandleSevereIncidentEventUseCase:
             incident_id=event.incident_id,
             reassignment_result=_MANUAL_REQUIRED,
             correlation_id=event.correlation_id,
+            employee_email=self._find_driver_email(assignment.driver_id),
         )
         self._repository.update(assignment, outbox_event)
+
+    def _find_driver_email(self, driver_id: str) -> str | None:
+        """Mejor esfuerzo: no hay directorio de empleados, se usa el email del
+        conductor via Conductores. Si Conductores no responde o no tiene el
+        dato, no debe bloquear la interrupcion de la asignacion: se registra
+        y se publica el evento con employee_email=None.
+        """
+        try:
+            return self._driver_directory.find_email(driver_id)
+        except ExternalServiceUnavailableError:
+            logger.warning(
+                "severe_incident_reported_event: no se pudo obtener el email del "
+                "conductor %s via Conductores, se publica employee_email=null",
+                driver_id,
+            )
+            return None

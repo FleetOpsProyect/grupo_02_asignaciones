@@ -76,6 +76,48 @@ def fetch_json_list(
     return [dict(item) for item in items]
 
 
+def fetch_json_object(
+    url: str,
+    timeout_seconds: float,
+    token_provider: TokenProvider | None = None,
+    extra_headers: dict[str, str] | None = None,
+) -> dict[str, object] | None:
+    """Hace un GET a un recurso puntual (ej. GET /drivers/{id}) y devuelve su JSON.
+
+    Un 404 se trata como "no existe" y devuelve None, no un error: a diferencia
+    de `fetch_json_list`, aqui faltar el recurso es un resultado normal, no una
+    falla del servicio. Cualquier otro problema (red, timeout, 5xx, JSON
+    invalido) sigue traduciendose a ExternalServiceUnavailableError.
+    """
+    headers: dict[str, str] = {}
+    if token_provider is not None:
+        headers["Authorization"] = f"Bearer {token_provider.get_token()}"
+    if extra_headers:
+        headers.update(extra_headers)
+
+    try:
+        response = requests.get(url, headers=headers, timeout=timeout_seconds)
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+    except requests.RequestException as error:
+        raise ExternalServiceUnavailableError(f"{url} no respondio") from error
+
+    try:
+        payload = response.json()
+    except ValueError as error:
+        raise ExternalServiceUnavailableError(
+            f"Respuesta inesperada de {url}: JSON invalido"
+        ) from error
+
+    if not isinstance(payload, dict):
+        raise ExternalServiceUnavailableError(
+            f"Respuesta inesperada de {url}: se esperaba un objeto JSON"
+        )
+
+    return payload
+
+
 def extract_ids(payload: list[dict[str, object]]) -> list[str]:
     """Extrae el identificador (`id` o `vehicle_id`) de cada objeto de la respuesta."""
     ids: list[str] = []
@@ -99,6 +141,11 @@ class UnconfiguredDirectory:
         self._service_name = service_name
 
     def find_active(self, *args: object, **kwargs: object) -> list[str]:
+        raise ExternalServiceUnavailableError(
+            f"{self._service_name} no esta configurado (falta su URL)"
+        )
+
+    def find_email(self, *args: object, **kwargs: object) -> str | None:
         raise ExternalServiceUnavailableError(
             f"{self._service_name} no esta configurado (falta su URL)"
         )
