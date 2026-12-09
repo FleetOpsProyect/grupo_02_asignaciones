@@ -20,7 +20,12 @@ from assignments.main import (
     _build_vehicle_directory,
     create_app,
 )
-from tests.unit.application.fakes import FakeAssignmentRepository, FakeVehicleBlockRepository
+from tests.unit.application.fakes import (
+    FakeAssignmentRepository,
+    FakeDriverDirectory,
+    FakeVehicleBlockRepository,
+    FakeVehicleDirectory,
+)
 
 
 def test_create_app_builds_database_and_cache_checks_when_not_injected() -> None:
@@ -177,7 +182,12 @@ def test_build_event_consumers_returns_nothing_without_any_queue_url() -> None:
 
     with patch("assignments.adapters.inbound.messaging.sqs_event_consumer.boto3"):
         consumers = _build_event_consumers(
-            settings, FakeAssignmentRepository(), FakeVehicleBlockRepository(), MagicMock()
+            settings,
+            FakeAssignmentRepository(),
+            FakeDriverDirectory(),
+            FakeVehicleDirectory(),
+            FakeVehicleBlockRepository(),
+            MagicMock(),
         )
 
     assert consumers == []
@@ -192,7 +202,12 @@ def test_build_event_consumers_builds_only_the_configured_queues() -> None:
 
     with patch("assignments.adapters.inbound.messaging.sqs_event_consumer.boto3"):
         consumers = _build_event_consumers(
-            settings, FakeAssignmentRepository(), FakeVehicleBlockRepository(), MagicMock()
+            settings,
+            FakeAssignmentRepository(),
+            FakeDriverDirectory(),
+            FakeVehicleDirectory(),
+            FakeVehicleBlockRepository(),
+            MagicMock(),
         )
 
     assert len(consumers) == 2

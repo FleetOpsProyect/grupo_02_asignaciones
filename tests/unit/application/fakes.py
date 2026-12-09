@@ -114,14 +114,25 @@ class FakeVehicleDirectory:
 class FakeDriverDirectory:
     """Doble del puerto hacia el servicio de Conductores."""
 
-    def __init__(self, active_ids: list[str] | None = None, unavailable: bool = False) -> None:
+    def __init__(
+        self,
+        active_ids: list[str] | None = None,
+        unavailable: bool = False,
+        emails: dict[str, str] | None = None,
+    ) -> None:
         self._active_ids = active_ids or []
         self._unavailable = unavailable
+        self._emails = emails or {}
 
     def find_active(self, valid_until: date) -> list[str]:
         if self._unavailable:
             raise ExternalServiceUnavailableError("Conductores no responde")
         return list(self._active_ids)
+
+    def find_email(self, driver_id: str) -> str | None:
+        if self._unavailable:
+            raise ExternalServiceUnavailableError("Conductores no responde")
+        return self._emails.get(driver_id)
 
 
 class FakeEventPublisher:
@@ -130,6 +141,9 @@ class FakeEventPublisher:
     def __init__(self) -> None:
         self.published: list[Assignment] = []
         self.interrupted: list[Assignment] = []
+        self.interrupted_employee_emails: list[str | None] = []
+        self.interrupted_reassignment_results: list[str] = []
+        self.interrupted_new_assignment_ids: list[str | None] = []
 
     def assignment_created(self, assignment: Assignment) -> OutboxEvent:
         self.published.append(assignment)
@@ -147,8 +161,12 @@ class FakeEventPublisher:
         reassignment_result: str,
         new_assignment_id: str | None = None,
         correlation_id: str | None = None,
+        employee_email: str | None = None,
     ) -> OutboxEvent:
         self.interrupted.append(assignment)
+        self.interrupted_employee_emails.append(employee_email)
+        self.interrupted_reassignment_results.append(reassignment_result)
+        self.interrupted_new_assignment_ids.append(new_assignment_id)
         return OutboxEvent(
             id=uuid.uuid4(),
             event_type="interrupted_assignment_event",
@@ -158,6 +176,7 @@ class FakeEventPublisher:
                     "incident_id": incident_id,
                     "reassignment_result": reassignment_result,
                     "new_assignment_id": new_assignment_id,
+                    "employee_email": employee_email,
                 }
             },
         )

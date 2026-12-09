@@ -27,6 +27,51 @@ class _FakeResponse:
         return self._payload
 
 
+def test_driver_directory_find_email_returns_the_drivers_email(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_get(url: str, headers: dict[str, str], timeout: float) -> _FakeResponse:
+        captured["url"] = url
+        captured["headers"] = headers
+        return _FakeResponse({"id": "drv-1", "email": "carlos.perez@correo.com"})
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpDriverDirectory("http://conductores.local", timeout_seconds=1.0)
+
+    email = directory.find_email("drv-1")
+
+    assert email == "carlos.perez@correo.com"
+    assert captured["url"] == "http://conductores.local/drivers/drv-1"
+    assert captured["headers"] == {}
+
+
+def test_driver_directory_find_email_returns_none_when_the_driver_does_not_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_get(*_args: object, **_kwargs: object) -> _FakeResponse:
+        return _FakeResponse({"code": "DRIVER_NOT_FOUND"}, status_code=404)
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpDriverDirectory("http://conductores.local", timeout_seconds=1.0)
+
+    assert directory.find_email("drv-missing") is None
+
+
+def test_driver_directory_find_email_raises_when_the_request_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_get(*_args: object, **_kwargs: object) -> _FakeResponse:
+        raise requests.ConnectionError("no se pudo conectar")
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    directory = HttpDriverDirectory("http://conductores.local", timeout_seconds=1.0)
+
+    with pytest.raises(ExternalServiceUnavailableError):
+        directory.find_email("drv-1")
+
+
 def test_vehicle_directory_extracts_ids_from_a_successful_response(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -243,6 +288,9 @@ def test_unconfigured_directory_always_raises() -> None:
 
     with pytest.raises(ExternalServiceUnavailableError):
         directory.find_active("PICKUP_TRUCK", date(2026, 3, 1))
+
+    with pytest.raises(ExternalServiceUnavailableError):
+        directory.find_email("drv-1")
 
 
 def test_stub_vehicle_directory_returns_copy_of_example_ids() -> None:

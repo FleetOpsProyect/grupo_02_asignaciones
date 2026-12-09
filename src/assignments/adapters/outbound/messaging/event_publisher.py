@@ -55,6 +55,7 @@ class AssignmentEventFactory:
         reassignment_result: str,
         new_assignment_id: str | None = None,
         correlation_id: str | None = None,
+        employee_email: str | None = None,
     ) -> OutboxEvent:
         event_id = uuid.uuid4()
         event_type = "interrupted_assignment_event"
@@ -69,10 +70,11 @@ class AssignmentEventFactory:
                 "vehicle_id": assignment.vehicle_id,
                 "driver_id": assignment.driver_id,
                 "employee_id": assignment.employee_id,
-                # employee_email lo pide el catalogo pero no tenemos un
-                # directorio de empleados conectado (no existe ese cliente
-                # HTTP hoy): se manda null hasta que se resuelva con el equipo.
-                "employee_email": None,
+                # No hay directorio de empleados conectado (no existe ese
+                # cliente HTTP hoy), asi que employee_email se completa con el
+                # email del conductor via Conductores (ver handle_incident_event.py);
+                # si no se pudo obtener, llega aqui como None.
+                "employee_email": employee_email,
                 "incident_id": incident_id,
                 "reassignment_result": reassignment_result,
                 "new_assignment_id": new_assignment_id,
