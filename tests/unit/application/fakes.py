@@ -142,6 +142,8 @@ class FakeEventPublisher:
         self.published: list[Assignment] = []
         self.interrupted: list[Assignment] = []
         self.interrupted_employee_emails: list[str | None] = []
+        self.interrupted_reassignment_results: list[str] = []
+        self.interrupted_new_assignment_ids: list[str | None] = []
 
     def assignment_created(self, assignment: Assignment) -> OutboxEvent:
         self.published.append(assignment)
@@ -163,6 +165,8 @@ class FakeEventPublisher:
     ) -> OutboxEvent:
         self.interrupted.append(assignment)
         self.interrupted_employee_emails.append(employee_email)
+        self.interrupted_reassignment_results.append(reassignment_result)
+        self.interrupted_new_assignment_ids.append(new_assignment_id)
         return OutboxEvent(
             id=uuid.uuid4(),
             event_type="interrupted_assignment_event",

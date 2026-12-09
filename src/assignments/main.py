@@ -132,7 +132,12 @@ def create_app(
     app.config["OUTBOX_PUBLISHER"] = outbox_publisher
 
     event_consumers = _build_event_consumers(
-        settings, repository, driver_directory, vehicle_block_repository, event_publisher
+        settings,
+        repository,
+        driver_directory,
+        vehicle_directory,
+        vehicle_block_repository,
+        event_publisher,
     )
     for consumer in event_consumers:
         consumer.start()
@@ -234,6 +239,7 @@ def _build_event_consumers(
     settings: Settings,
     repository: AssignmentRepository,
     driver_directory: DriverDirectoryPort,
+    vehicle_directory: VehicleDirectoryPort,
     vehicle_block_repository: VehicleBlockRepository,
     event_publisher: AssignmentEventFactory,
 ) -> list[SqsEventConsumer]:
@@ -249,7 +255,11 @@ def _build_event_consumers(
 
     if settings.sqs_incident_queue_url:
         incident_use_case = HandleSevereIncidentEventUseCase(
-            repository, event_publisher, driver_directory
+            repository,
+            event_publisher,
+            driver_directory,
+            vehicle_directory,
+            vehicle_block_repository,
         )
         consumers.append(
             SqsEventConsumer(

@@ -24,6 +24,7 @@ from tests.unit.application.fakes import (
     FakeAssignmentRepository,
     FakeDriverDirectory,
     FakeVehicleBlockRepository,
+    FakeVehicleDirectory,
 )
 
 
@@ -184,6 +185,7 @@ def test_build_event_consumers_returns_nothing_without_any_queue_url() -> None:
             settings,
             FakeAssignmentRepository(),
             FakeDriverDirectory(),
+            FakeVehicleDirectory(),
             FakeVehicleBlockRepository(),
             MagicMock(),
         )
@@ -203,6 +205,7 @@ def test_build_event_consumers_builds_only_the_configured_queues() -> None:
             settings,
             FakeAssignmentRepository(),
             FakeDriverDirectory(),
+            FakeVehicleDirectory(),
             FakeVehicleBlockRepository(),
             MagicMock(),
         )

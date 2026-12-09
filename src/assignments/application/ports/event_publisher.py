@@ -50,10 +50,12 @@ class AssignmentEventPublisher(Protocol):
     ) -> OutboxEvent:
         """Arma `interrupted_assignment_event` para guardarlo junto con el cambio de estado.
 
-        `reassignment_result` es uno de MANUAL_REQUIRED | AUTOMATIC_SUCCESSFUL |
-        AUTOMATIC_FAILED. Hoy solo se usa MANUAL_REQUIRED: la reasignacion
-        automatica queda pendiente de diseno con el equipo. `employee_email`
-        es el mejor dato disponible (email del conductor via Conductores, no
-        hay directorio de empleados): None si no se pudo obtener.
+        `reassignment_result` es AUTOMATIC_SUCCESSFUL (con `new_assignment_id`)
+        si se encontro vehiculo sustituto, o AUTOMATIC_FAILED si no (ver
+        HandleSevereIncidentEventUseCase: solo se reasigna el vehiculo, nunca
+        el conductor, y con las mismas fechas de la asignacion original).
+        `employee_email` es el mejor dato disponible (email del conductor via
+        Conductores, no hay directorio de empleados): None si no se pudo
+        obtener.
         """
         ...

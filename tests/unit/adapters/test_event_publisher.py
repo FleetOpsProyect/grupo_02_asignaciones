@@ -68,7 +68,7 @@ def test_interrupted_assignment_builds_the_standard_envelope() -> None:
     event = factory.interrupted_assignment(
         assignment,
         incident_id="inc-1",
-        reassignment_result="MANUAL_REQUIRED",
+        reassignment_result="AUTOMATIC_FAILED",
         correlation_id="corr-2",
     )
 
@@ -84,7 +84,7 @@ def test_interrupted_assignment_builds_the_standard_envelope() -> None:
         "employee_id": "emp-1",
         "employee_email": None,
         "incident_id": "inc-1",
-        "reassignment_result": "MANUAL_REQUIRED",
+        "reassignment_result": "AUTOMATIC_FAILED",
         "new_assignment_id": None,
     }
 
@@ -98,7 +98,7 @@ def test_interrupted_assignment_includes_the_employee_email_when_given() -> None
     event = factory.interrupted_assignment(
         assignment,
         incident_id="inc-1",
-        reassignment_result="MANUAL_REQUIRED",
+        reassignment_result="AUTOMATIC_FAILED",
         employee_email="drv-1@conductores.local",
     )
 
@@ -115,7 +115,7 @@ def test_interrupted_assignment_falls_back_to_the_request_correlation_id(
     factory = AssignmentEventFactory()
 
     event = factory.interrupted_assignment(
-        assignment, incident_id="inc-1", reassignment_result="MANUAL_REQUIRED"
+        assignment, incident_id="inc-1", reassignment_result="AUTOMATIC_FAILED"
     )
 
     assert event.payload["correlation_id"] == "corr-from-context"
