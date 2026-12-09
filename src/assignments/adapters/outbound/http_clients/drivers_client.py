@@ -12,6 +12,7 @@ from assignments.adapters.outbound.http_clients._shared import (
     TokenProvider,
     extract_ids,
     fetch_json_list,
+    fetch_json_object,
 )
 
 
@@ -36,3 +37,15 @@ class HttpDriverDirectory:
             token_provider=self._token_provider,
         )
         return extract_ids(payload)
+
+    def find_email(self, driver_id: str) -> str | None:
+        """Consulta GET /drivers/{driver_id}. Si no existe (404), devuelve None."""
+        driver = fetch_json_object(
+            f"{self._base_url}/drivers/{driver_id}",
+            timeout_seconds=self._timeout_seconds,
+            token_provider=self._token_provider,
+        )
+        if driver is None:
+            return None
+        email = driver.get("email")
+        return str(email) if email is not None else None

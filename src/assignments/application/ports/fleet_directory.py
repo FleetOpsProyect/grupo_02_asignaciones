@@ -27,3 +27,11 @@ class DriverDirectoryPort(Protocol):
     def find_active(self, valid_until: date) -> list[str]:
         """Ids de conductores ACTIVOS, con vigencia hasta `valid_until`."""
         ...
+
+    def find_email(self, driver_id: str) -> str | None:
+        """Email del conductor con `driver_id`, o None si no existe o no responde.
+
+        Se usa como mejor dato disponible para `employee_email` en
+        interrupted_assignment_event: no hay directorio de empleados conectado.
+        """
+        ...
